@@ -15,6 +15,7 @@
 <body>
 <h2>Test skenera</h2>
 <button id="go">Spustiť kameru</button>
+<button id="next" style="margin-top:8px">Zmeniť kameru (ak je rozmazaná)</button>
 <p id="msg"></p>
 <div id="reader"></div>
 <ul id="list"></ul>
@@ -32,11 +33,36 @@
       Object.entries(counts).map(([c, n]) => "<li>" + c + " &times; " + n + "</li>").join("");
   }
 
-  document.getElementById("go").onclick = function () {
-    const q = new Html5Qrcode("reader");
-    q.start({ facingMode: "environment" }, { fps: 10, qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(Math.min(w, h) * 0.6) }) }, onScan)
-      .then(() => { document.getElementById("msg").textContent = ""; })
-      .catch(e => { document.getElementById("msg").textContent = "Kamera nefunguje: " + e; });
+  let q = null, cams = [], idx = 0;
+
+  async function startCam() {
+    const msg = document.getElementById("msg");
+    try {
+      if (q) { try { await q.stop(); } catch (e) {} }
+      q = new Html5Qrcode("reader");
+      const vc = { width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] };
+      if (cams.length) vc.deviceId = { exact: cams[idx].id };
+      else vc.facingMode = "environment";
+      await q.start({ facingMode: "environment" }, {
+        fps: 10,
+        videoConstraints: vc,
+        qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(Math.min(w, h) * 0.6) })
+      }, onScan);
+      msg.textContent = cams.length ? "Kamera " + (idx + 1) + " z " + cams.length : "";
+    } catch (e) { msg.textContent = "Kamera nefunguje: " + e; }
+  }
+
+  document.getElementById("go").onclick = async function () {
+    try {
+      cams = await Html5Qrcode.getCameras();
+      const back = cams.filter(c => /back|rear|zadn|environment/i.test(c.label));
+      if (back.length) cams = back;
+    } catch (e) {}
+    startCam();
+  };
+
+  document.getElementById("next").onclick = function () {
+    if (cams.length > 1) { idx = (idx + 1) % cams.length; startCam(); }
   };
 </script>
 </body>
