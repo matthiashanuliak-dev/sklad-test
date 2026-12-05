@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  body { font-family: sans-serif; margin: 12px; }
+  button { font-size: 20px; padding: 14px; width: 100%; }
+  #reader { width: 100%; margin: 12px 0; }
+  #msg { color: #b00; }
+  li { font-size: 18px; margin: 6px 0; }
+</style>
+</head>
+<body>
+<h2>Test skenera</h2>
+<button id="go">Spustiť kameru</button>
+<p id="msg"></p>
+<div id="reader"></div>
+<ul id="list"></ul>
+<script>
+  const counts = {};
+  let last = "", lastTime = 0;
+
+  function onScan(code) {
+    const now = Date.now();
+    if (code === last && now - lastTime < 1500) return;
+    last = code; lastTime = now;
+    counts[code] = (counts[code] || 0) + 1;
+    document.getElementById("list").innerHTML =
+      Object.entries(counts).map(([c, n]) => "<li>" + c + " &times; " + n + "</li>").join("");
+  }
+
+  document.getElementById("go").onclick = function () {
+    const q = new Html5Qrcode("reader");
+    q.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 150 } }, onScan)
+      .then(() => { document.getElementById("msg").textContent = ""; })
+      .catch(e => { document.getElementById("msg").textContent = "Kamera nefunguje: " + e; });
+  };
+</script>
+</body>
+</html>
