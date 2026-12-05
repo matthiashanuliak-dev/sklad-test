@@ -33,7 +33,7 @@
 
   document.getElementById("go").onclick = function () {
     const q = new Html5Qrcode("reader");
-    q.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 150 } }, onScan)
+    q.start({ facingMode: "environment" }, { fps: 10, qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(Math.min(w, h) * 0.6) }) }, onScan)
       .then(() => { document.getElementById("msg").textContent = ""; })
       .catch(e => { document.getElementById("msg").textContent = "Kamera nefunguje: " + e; });
   };
