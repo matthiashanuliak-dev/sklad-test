@@ -24,8 +24,9 @@
 
   function onScan(code) {
     const now = Date.now();
-    if (code === last && now - lastTime < 1500) return;
+    if (code === last && now - lastTime < 2500) { lastTime = now; return; }
     last = code; lastTime = now;
+    if (navigator.vibrate) navigator.vibrate(100);
     counts[code] = (counts[code] || 0) + 1;
     document.getElementById("list").innerHTML =
       Object.entries(counts).map(([c, n]) => "<li>" + c + " &times; " + n + "</li>").join("");
