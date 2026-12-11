@@ -64,7 +64,7 @@ label{display:block;margin-top:.6rem;font-weight:600}dialog input,dialog select{
   <div class="row"><button id="cancel">Zavrieť</button><button class="main" id="save" hidden>Uložiť</button></div>
 </dialog>
 <script>
-const API = 'https://script.google.com/macros/s/AKfycbwmn_hNI2XqfuAfjYqw_aEu5EBAhKmG_1IIDK3CQ765kcvlsXx503C0sOOYveC2u08o0w/exec';   // adresa nasadenej webovej aplikácie (…/exec)
+const API = 'https://script.google.com/macros/s/AKfycbwldoPPx4T6Z05ODFpJDE-J1Jgdp-nuqdRhTizLuU1QbiHkwsA5R3ftllHsPHKPosPMrA/exec';   // adresa nasadenej webovej aplikácie (…/exec)
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
