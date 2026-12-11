@@ -79,7 +79,7 @@ summary{min-height:3rem;display:flex;align-items:center;cursor:pointer}
   <div class="row"><button id="cancel">Zavrieť</button><button class="main" id="save" hidden>Uložiť</button></div>
 </dialog>
 <script>
-const API = 'SEM_VLOZ_ADRESU_APPS_SCRIPT';   // adresa nasadenej webovej aplikácie (…/exec)
+const API = 'https://script.google.com/macros/s/AKfycbyVO7BliMG5XOmDTpRRc9uxiEOTOLzksANwpJ2yvuudxfUSThh3OJ_4dRqUf7CKdT27jw/exec';   // adresa nasadenej webovej aplikácie (…/exec)
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
