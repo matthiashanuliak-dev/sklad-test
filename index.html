@@ -1,69 +1,205 @@
 <!DOCTYPE html>
-<html>
-<head>
-<base target="_top">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="sk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sklad</title>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
-  body { font-family: sans-serif; margin: 12px; }
-  button { font-size: 20px; padding: 14px; width: 100%; }
-  #reader { width: 100%; margin: 12px 0; }
-  #msg { color: #b00; }
-  li { font-size: 18px; margin: 6px 0; }
-</style>
-</head>
-<body>
-<h2>Test skenera</h2>
-<button id="go">Spustiť kameru</button>
-<button id="next" style="margin-top:8px">Zmeniť kameru (ak je rozmazaná)</button>
-<p id="msg"></p>
-<div id="reader"></div>
-<ul id="list"></ul>
+:root{--ink:#14181f;--bg:#f3f5f7;--line:#c9d0d8;--blue:#0a4fd6;--ok:#17703a;--no:#b3261e;font-size:18px}
+*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:5rem}
+header{position:sticky;top:0;background:#fff;border-bottom:2px solid var(--ink);padding:.6rem;z-index:5}
+input,select,button{font:inherit;min-height:3rem;border:2px solid var(--ink);border-radius:.4rem;padding:.4rem .7rem;background:#fff;color:var(--ink)}
+button{cursor:pointer;font-weight:600}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.main{background:var(--blue);color:#fff;border-color:var(--blue)}
+#q{width:100%;font-size:1.2rem}.row{display:flex;gap:.5rem;margin-top:.5rem;flex-wrap:wrap}.row>*{flex:1}
+main{max-width:46rem;margin:0 auto;padding:.6rem}
+.card{background:#fff;border:2px solid var(--line);border-radius:.5rem;padding:.7rem;margin-bottom:.7rem}
+.card h3{margin:0;font-size:1.15rem}.card small{color:#4a5560}
+.loc{display:flex;align-items:center;gap:.5rem;margin-top:.5rem}.loc b{flex:1}
+.loc .n{min-width:2.2rem;text-align:center;font-size:1.4rem;font-weight:700}.loc button{min-width:3rem}
+.zero{color:var(--no)}.pos{color:var(--ok)}
+.bad{border-color:var(--no)!important;background:#fdecea}
+#banner{background:#fff3cd;border:2px solid #b58100;padding:.5rem;margin:.5rem 0;display:none}
+.tip{background:#e8f0fe;border:2px solid var(--blue);border-radius:.4rem;padding:.6rem;margin:.5rem 0}
+dialog{width:min(40rem,96vw);border:3px solid var(--ink);border-radius:.6rem;padding:1rem}
+label{display:block;margin-top:.6rem;font-weight:600}dialog input,dialog select{width:100%}
+#login{max-width:26rem;margin:3rem auto;padding:1rem}#login input{width:100%;margin-bottom:.6rem}
+.chips{display:flex;gap:.4rem;overflow-x:auto;padding:.5rem 0}.chips button{white-space:nowrap;min-height:2.6rem}.chips .on{background:var(--ink);color:#fff}
+#diff{min-height:auto;width:1.4rem;height:1.4rem}#difflbl{display:block;margin:.4rem 0}
+</style></head><body>
+<section id="login" hidden>
+  <h1>Sklad</h1>
+  <label>Tvoje meno<input id="who" autocomplete="off"></label>
+  <label>Heslo<input id="pw" type="password" autocomplete="off"></label>
+  <button class="main" id="go" style="width:100%">Vstúpiť</button><p id="lerr" class="zero"></p>
+</section>
+<div id="app" hidden>
+  <header>
+    <input id="q" type="search" placeholder="Hľadaj: značka, model, druh…" autocomplete="off">
+    <div class="row"><button class="main" id="add">＋ Pridať produkt (foto)</button><select id="brand"><option value="">Všetky značky</option></select></div>
+  </header>
+  <main>
+    <div id="banner"></div><label id="difflbl" hidden><input type="checkbox" id="diff"> Len rozdiely oproti starej appke</label><div class="chips" id="cats"></div><div id="list"></div>
+    <details><summary><b>Pomoc</b></summary>
+      <p><b>Nájsť:</b> napíš do hľadania. <b>Počet:</b> tlačidlá − a +. <b>Presun:</b> „→ do predajne" / „→ do skladu".<br>
+      <b>Pridať:</b> tlačidlo „Pridať produkt", odfoť štítok zblízka (na ráme dvierok, vnútri bočnej steny, na krabici). Červené pole doplň ručne.<br>
+      Nič sa nemaže. Ak sa niečo pokazí, zavolaj správcovi.</p><button id="imp">Import zo starej appky (CSV)</button></details>
+  </main>
+</div>
+<div id="rd" hidden></div>
+<dialog id="idlg"><h2 style="margin:0">Import zo starej appky</h2>
+  <p>Súbor CSV (export z Excelu/Amadeusu). Slúži len na porovnanie, nahradí predošlý import, hlavný zoznam sa nemení.</p>
+  <input id="ifile" type="file" accept=".csv,.txt">
+  <div id="imap" hidden><label>Stĺpec s názvom alebo modelom<select id="ic"></select></label><label>Stĺpec s počtom kusov<select id="in"></select></label></div>
+  <div class="row"><button id="icancel">Zavrieť</button><button class="main" id="igo" hidden>Nahrať</button></div></dialog>
+<dialog id="dlg"><h2 style="margin:0">Pridať produkt</h2>
+  <input id="file" type="file" accept="image/*" capture="environment">
+  <div id="tips"></div>
+  <div id="form" hidden>
+    <label>Značka<input id="fb"></label><label>Model (presné číslo)<input id="fm"></label>
+    <label>Druh (práčka, chladnička…)<input id="fc"></label>
+    <label>Orientačná cena v € (nepovinné)<input id="fp" inputmode="decimal"></label>
+    <label>Počet<input id="fq" type="number" min="1" value="1"></label>
+    <label>Kam<select id="fl"><option value="sklad">Sklad</option><option value="predajna">Predajňa</option></select></label>
+  </div>
+  <div class="row"><button id="cancel">Zavrieť</button><button class="main" id="save" hidden>Uložiť</button></div>
+</dialog>
 <script>
-  const counts = {};
-  let last = "", lastTime = 0;
+const API = 'https://script.google.com/macros/s/AKfycbwmn_hNI2XqfuAfjYqw_aEu5EBAhKmG_1IIDK3CQ765kcvlsXx503C0sOOYveC2u08o0w/exec';   // adresa nasadenej webovej aplikácie (…/exec)
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+let pw = sessionStorage.getItem('pw') || '', who = localStorage.getItem('who') || '', items = [], cat = '';
+let amadeus = [], amC = {}, curEan = '';
+let queue = JSON.parse(localStorage.getItem('queue') || '[]');
 
-  function onScan(code) {
-    const now = Date.now();
-    if (code === last && now - lastTime < 2500) { lastTime = now; return; }
-    last = code; lastTime = now;
-    if (navigator.vibrate) navigator.vibrate(100);
-    counts[code] = (counts[code] || 0) + 1;
-    document.getElementById("list").innerHTML =
-      Object.entries(counts).map(([c, n]) => "<li>" + c + " &times; " + n + "</li>").join("");
+const ak = s => norm(s).replace(/[^a-z0-9]/g, '');
+function got(j) {
+  items = j.products; amadeus = j.amadeus || []; amC = {};
+  const am = amadeus.map(r => [ak(r[0]), Number(r[1]) || 0]);
+  if (am.length) items.forEach(i => { const k = ak(i.model); if (k.length >= 4) amC[i.id] = am.reduce((s, r) => r[0].includes(k) ? s + r[1] : s, 0); });
+  $('#difflbl').hidden = !am.length; render();
+}
+async function call(body) {
+  const r = await fetch(API, { method: 'POST', body: JSON.stringify({ pw, ...body }) });   // text/plain: bez CORS predletu
+  const j = await r.json(); if (!j.ok) throw new Error(j.error); return j;
+}
+function banner() { const b = $('#banner'); b.style.display = queue.length ? 'block' : 'none'; b.textContent = `Čaká na odoslanie: ${queue.length} (odošle sa po pripojení)`; }
+const saveQ = () => localStorage.setItem('queue', JSON.stringify(queue));
+async function send(body) {
+  body.op = crypto.randomUUID(); body.who = who;
+  try { got(await call(body)); }
+  catch (e) { if (e instanceof TypeError) { queue.push(body); saveQ(); banner(); } else alert(e.message); }
+}
+async function flush() {
+  while (queue.length) {
+    try { got(await call(queue[0])); queue.shift(); saveQ(); }
+    catch (e) { if (e instanceof TypeError) break; queue.shift(); saveQ(); }
   }
+  banner(); render();
+}
+async function load() { try { got(await call({ action: 'list' })); flush(); } catch (e) { if (e.message.includes('heslo')) logout(); else $('#list').textContent = 'Nepodarilo sa načítať: ' + e.message; } }
+function logout() { sessionStorage.removeItem('pw'); pw = ''; start(); }
 
-  let q = null, cams = [], idx = 0;
+function render() {
+  const t = norm($('#q').value).split(/\s+/).filter(Boolean), br = $('#brand').value;
+  const cats = [...new Set(items.map(i => i.kategoria))].sort(), brands = [...new Set(items.map(i => i.znacka))].sort();
+  $('#cats').innerHTML = ['', ...cats].map(c => `<button class="${c === cat ? 'on' : ''}" data-cat="${esc(c)}">${c ? esc(c) : 'Všetko'}</button>`).join('');
+  if ($('#brand').options.length !== brands.length + 1) $('#brand').innerHTML = '<option value="">Všetky značky</option>' + brands.map(b => `<option>${esc(b)}</option>`).join('');
+  const shown = items.filter(i => (!cat || i.kategoria === cat) && (!br || i.znacka === br) && t.every(w => norm(`${i.znacka} ${i.model} ${i.kategoria}`).includes(w)) && (!$('#diff').checked || (i.id in amC && amC[i.id] !== i.sklad + i.predajna)));
+  $('#list').innerHTML = shown.map(i => `<div class="card" data-id="${esc(i.id)}">
+    <h3>${esc(i.znacka)} ${esc(i.model)}</h3><small>${esc(i.kategoria)}${i.id in amC ? `<br><span class="${amC[i.id] === i.sklad + i.predajna ? 'pos' : 'zero'}">Stará appka: ${amC[i.id]} ks (u nás ${i.sklad + i.predajna})</span>` : ''}${i.cena ? ' · cca ' + esc(i.cena) + ' € (orientačne)' : ''}</small>
+    ${['sklad', 'predajna'].map(l => `<div class="loc"><b>${l === 'sklad' ? 'Sklad' : 'Predajňa'}</b>
+      <button data-a="adj" data-l="${l}" data-d="-1">−</button><span class="n ${i[l] > 0 ? 'pos' : 'zero'}">${esc(i[l])}</span><button data-a="adj" data-l="${l}" data-d="1">＋</button>
+      <button data-a="mv" data-l="${l}">${l === 'sklad' ? '→ do predajne' : '→ do skladu'}</button></div>`).join('')}
+    <div class="row"><a href="https://www.heureka.sk/?h%5Bfraze%5D=${encodeURIComponent(i.znacka + ' ' + i.model)}" target="_blank" rel="noopener"><button>Overiť cenu na Heureke</button></a></div></div>`).join('')
+    || '<p>Nič sa nenašlo. Skús kratšie slovo, alebo pridaj produkt cez foto.</p>';
+}
 
-  async function startCam() {
-    const msg = document.getElementById("msg");
-    try {
-      if (q) { try { await q.stop(); } catch (e) {} }
-      q = new Html5Qrcode("reader");
-      const vc = { width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] };
-      if (cams.length) vc.deviceId = { exact: cams[idx].id };
-      else vc.facingMode = "environment";
-      await q.start({ facingMode: "environment" }, {
-        fps: 10,
-        videoConstraints: vc,
-        qrbox: (w, h) => ({ width: Math.floor(w * 0.9), height: Math.floor(Math.min(w, h) * 0.6) })
-      }, onScan);
-      msg.textContent = cams.length ? "Kamera " + (idx + 1) + " z " + cams.length : "";
-    } catch (e) { msg.textContent = "Kamera nefunguje: " + e; }
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.cat !== undefined) { cat = b.dataset.cat; render(); return; }
+  const id = b.closest('.card')?.dataset.id; if (!id) return;
+  b.disabled = true;
+  if (b.dataset.a === 'adj') await send({ action: 'adjust', id, loc: b.dataset.l, delta: Number(b.dataset.d) });
+  if (b.dataset.a === 'mv') await send({ action: 'move', id, from: b.dataset.l });
+  b.disabled = false;
+});
+$('#q').oninput = render; $('#diff').onchange = render; $('#brand').onchange = render;
+
+// Pridanie z fotky
+const F = ['fb', 'fm', 'fc'];
+$('#add').onclick = () => { $('#file').value = ''; $('#form').hidden = $('#save').hidden = true; $('#tips').innerHTML = ''; $('#dlg').showModal(); };
+$('#cancel').onclick = () => $('#dlg').close();
+$('#file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $('#tips').innerHTML = '<div class="tip">Čítam fotku… (pár sekúnd)</div>';
+  const ean = await readCode(f); curEan = ean;
+  const hit = ean && items.find(i => String(i.ean) === ean);
+  if (hit) {
+    $('#fb').value = hit.znacka; $('#fm').value = hit.model; $('#fc').value = hit.kategoria; $('#fp').value = hit.cena || ''; $('#fq').value = 1;
+    $('#form').hidden = $('#save').hidden = false; check();
+    $('#tips').innerHTML = '<div class="tip">Našiel som v zozname podľa čiarového kódu. Zadaj počet a ulož.</div>'; return;
   }
+  let ai = {};
+  try { ai = (await call({ action: 'ai', image: await shrink(f), mime: 'image/jpeg' })).ai; } catch (err) { $('#tips').innerHTML = `<div class="tip">AI nie je dostupná (${esc(err.message)}). Vyplň ručne.</div>`; }
+  curEan = curEan || String(ai.ean || '').replace(/\D/g, ''); $('#fb').value = ai.brand || ''; $('#fm').value = ai.model || ''; $('#fc').value = ai.category || '';
+  $('#fp').value = ai.price_eur || ''; $('#fq').value = 1; $('#form').hidden = $('#save').hidden = false; check();
+  if (!ai.model) $('#tips').innerHTML = '<div class="tip">Model sa nepodarilo prečítať. Odfoť štítok zblízka (na ráme dvierok, vnútri bočnej steny, na krabici), alebo napíš model ručne.</div>';
+  else if (!$('#tips').innerHTML.includes('AI nie')) $('#tips').innerHTML = '<div class="tip">Skontroluj údaje s fotkou a ulož.</div>';
+};
+async function readCode(file) {
+  try { const r = new Html5Qrcode('rd'); const t = await r.scanFile(file, false); try { r.clear(); } catch (e) {} return String(t).replace(/\D/g, ''); }
+  catch (e) { return ''; }
+}
+const check = () => F.forEach(id => $('#' + id).classList.toggle('bad', !$('#' + id).value.trim()));
+F.forEach(id => $('#' + id).oninput = check);
+$('#save').onclick = async () => {
+  check(); if ($('#form .bad')) return;
+  $('#save').disabled = true;
+  await send({ action: 'add', brand: $('#fb').value.trim(), model: $('#fm').value.trim(), category: $('#fc').value.trim().toLowerCase(),
+    price: $('#fp').value.trim(), ean: curEan, qty: $('#fq').value, loc: $('#fl').value });
+  $('#save').disabled = false; $('#dlg').close();
+};
+async function shrink(file) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = Object.assign(document.createElement('canvas'), { width: bmp.width * k, height: bmp.height * k });
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return (await new Promise(r => c.toBlob(r, 'image/jpeg', .85)).then(b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(',')[1]); fr.readAsDataURL(b); })));
+}
 
-  document.getElementById("go").onclick = async function () {
-    try {
-      cams = await Html5Qrcode.getCameras();
-      const back = cams.filter(c => /back|rear|zadn|environment/i.test(c.label));
-      if (back.length) cams = back;
-    } catch (e) {}
-    startCam();
-  };
+function parseCSV(t) {
+  const l = t.split('\n')[0], d = (l.match(/;/g) || []).length > (l.match(/,/g) || []).length ? ';' : ',';
+  const rows = []; let r = [], c = '', q = false;
+  for (let i = 0; i < t.length; i++) { const ch = t[i];
+    if (q) { if (ch === '"') { if (t[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += ch; }
+    else if (ch === '"') q = true; else if (ch === d) { r.push(c); c = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i + 1] === '\n') i++; r.push(c); c = ''; rows.push(r); r = []; }
+    else c += ch; }
+  if (c || r.length) { r.push(c); rows.push(r); }
+  return rows.filter(x => x.some(v => v.trim()));
+}
+let icsv = [];
+$('#imp').onclick = () => { $('#ifile').value = ''; $('#imap').hidden = $('#igo').hidden = true; $('#idlg').showModal(); };
+$('#icancel').onclick = () => $('#idlg').close();
+$('#ifile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; icsv = parseCSV(await f.text()); if (!icsv.length) return;
+  $('#ic').innerHTML = $('#in').innerHTML = icsv[0].map((x, i) => `<option value="${i}">${esc(x || 'stĺpec ' + (i + 1))}</option>`).join('');
+  $('#imap').hidden = $('#igo').hidden = false;
+};
+$('#igo').onclick = async () => {
+  const a = +$('#ic').value, b = +$('#in').value;
+  const rows = icsv.slice(1).map(r => [r[a] || '', Number(String(r[b] || '').replace(/\s/g, '').replace(',', '.')) || 0]).filter(r => r[0].trim());
+  $('#igo').disabled = true; await send({ action: 'import', rows }); $('#igo').disabled = false; $('#idlg').close();
+};
 
-  document.getElementById("next").onclick = function () {
-    if (cams.length > 1) { idx = (idx + 1) % cams.length; startCam(); }
-  };
-</script>
-</body>
-</html>
+function start() {
+  const ok = pw && who; $('#login').hidden = ok; $('#app').hidden = !ok;
+  if (ok) { load(); banner(); } else $('#who').value = who;
+}
+$('#go').onclick = async () => {
+  who = $('#who').value.trim(); pw = $('#pw').value; if (!who || !pw) { $('#lerr').textContent = 'Vyplň meno aj heslo.'; return; }
+  localStorage.setItem('who', who); sessionStorage.setItem('pw', pw);
+  try { await call({ action: 'list' }); start(); } catch (e) { $('#lerr').textContent = e.message; pw = ''; sessionStorage.removeItem('pw'); }
+};
+window.addEventListener('online', flush); start();
+</script></body></html>
