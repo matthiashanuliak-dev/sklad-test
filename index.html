@@ -305,6 +305,17 @@ $('#esave').onclick = () => {
   $('#edlg').close(); send({ action: 'edit', id: edId, ...d });
 };
 
+// Automatické obnovenie zoznamu (zmeny od ostatných): každú minútu a po návrate do okna
+let lastLoad = Date.now();
+async function refresh() {
+  if (!pw || !who || busy || queue.length || document.hidden) return;
+  try { const j = await call({ action: 'list' }); if (!busy && !queue.length) got(j); }
+  catch (e) { if (String(e.message).includes('heslo')) logout(); }
+  lastLoad = Date.now();
+}
+setInterval(refresh, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastLoad > 10000) refresh(); });
+
 function start() {
   const ok = pw && who; $('#login').hidden = ok; $('#app').hidden = !ok;
   if (ok) { load(); banner(); } else $('#who').value = who;
