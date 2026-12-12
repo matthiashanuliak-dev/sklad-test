@@ -101,6 +101,10 @@ dialog,#login{background:rgba(14,21,53,.85);-webkit-backdrop-filter:blur(20px);b
   <input id="ifile" type="file" accept=".csv,.txt">
   <div id="imap" hidden><label>Stĺpec s názvom alebo modelom<select id="ic"></select></label><label>Stĺpec s počtom kusov<select id="in"></select></label></div>
   <div class="row"><button id="icancel">Zavrieť</button><button class="main" id="igo" hidden>Nahrať</button></div></dialog>
+<dialog id="edlg"><h2 style="margin:0">Upraviť produkt</h2>
+  <label>Značka<input id="eb"></label><label>Model (presné číslo)<input id="em"></label><label>Druh (práčka, chladnička…)<input id="ec"></label>
+  <label>Orientačná cena v €<input id="ep" inputmode="decimal"></label><label>Poznámka<input id="en"></label>
+  <div class="row"><button id="ecancel">Zavrieť</button><button class="main" id="esave">Uložiť</button></div></dialog>
 <dialog id="dlg"><h2 style="margin:0">Pridať produkt</h2>
   <label>Kam pridávam<select id="fl"><option value="sklad">Sklad</option><option value="predajna">Predajňa</option></select></label>
   <input id="file" type="file" accept="image/*" capture="environment">
@@ -140,6 +144,7 @@ function opt(b) {     // okamžitá zmena na obrazovke, server sa dozvie na poza
   const it = items.find(i => i.id === b.id); if (!it) return;
   if (b.action === 'adjust') it[b.loc] = Math.max(0, Number(it[b.loc]) + b.delta);
   if (b.action === 'move' && Number(it[b.from]) > 0) { const to = b.from === 'sklad' ? 'predajna' : 'sklad'; it[b.from] = Number(it[b.from]) - 1; it[to] = Number(it[to]) + 1; }
+  if (b.action === 'edit') { it.znacka = b.brand; it.model = b.model; it.kategoria = String(b.category).toLowerCase(); it.cena = b.price; it.poznamka = b.note; }
   render();
 }
 let busy = false;
@@ -174,7 +179,7 @@ function render() {
     return `<div class="card" data-id="${esc(i.id)}"><div class="meter"><i style="width:${Math.round((i.sklad + i.predajna) / mx * 100)}%"></i></div>
       <div class="head"><div class="brand">${esc(i.znacka)} · ${esc(i.kategoria)}</div><div class="model">${esc(i.model)}</div>${i.cena ? `<div class="meta">cca ${esc(i.cena)} € (orientačne)</div>` : ''}${am}</div>
       ${loc('sklad')}${loc('predajna')}
-      <div class="foot"><button class="sm" data-a="mv" data-l="sklad" ${i.sklad < 1 ? 'disabled' : ''}>Sklad → predajňa</button><button class="sm" data-a="mv" data-l="predajna" ${i.predajna < 1 ? 'disabled' : ''}>Predajňa → sklad</button>
+      <div class="foot"><button class="sm" data-a="mv" data-l="sklad" ${i.sklad < 1 ? 'disabled' : ''}>Sklad → predajňa</button><button class="sm" data-a="mv" data-l="predajna" ${i.predajna < 1 ? 'disabled' : ''}>Predajňa → sklad</button><button class="sm" data-a="edit">Upraviť</button>
       <a class="lnk" href="https://www.heureka.sk/?h%5Bfraze%5D=${encodeURIComponent(i.znacka + ' ' + i.model)}" target="_blank" rel="noopener">Cena na Heureke ↗</a></div></div>`;
   }).join('') || '<p>Nič sa nenašlo. Skús kratšie slovo, alebo pridaj produkt cez foto.</p>';
   reveal();
@@ -186,6 +191,7 @@ document.addEventListener('click', async e => {
   const id = b.closest('.card')?.dataset.id; if (!id) return;
   if (b.dataset.a === 'adj') send({ action: 'adjust', id, loc: b.dataset.l, delta: Number(b.dataset.d) });
   if (b.dataset.a === 'mv') send({ action: 'move', id, from: b.dataset.l });
+  if (b.dataset.a === 'edit') openEdit(id);
 });
 $('#q').oninput = render; $('#diff').onchange = render; $('#brand').onchange = render;
 
@@ -285,6 +291,19 @@ if (fine && !calm) {
 }
 addEventListener('scroll', () => { document.body.classList.toggle('scrolled', scrollY > 8); $('#top').hidden = scrollY < 500; }, { passive: true });
 $('#top').onclick = () => scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
+
+let edId = '';
+function openEdit(id) {
+  const i = items.find(x => x.id === id); if (!i) return; edId = id;
+  $('#eb').value = i.znacka; $('#em').value = i.model; $('#ec').value = i.kategoria; $('#ep').value = i.cena || ''; $('#en').value = i.poznamka || '';
+  $('#edlg').showModal();
+}
+$('#ecancel').onclick = () => $('#edlg').close();
+$('#esave').onclick = () => {
+  const d = { brand: $('#eb').value.trim(), model: $('#em').value.trim(), category: $('#ec').value.trim(), price: $('#ep').value.trim(), note: $('#en').value.trim() };
+  if (!d.brand || !d.model || !d.category) { alert('Vyplň značku, model aj druh.'); return; }
+  $('#edlg').close(); send({ action: 'edit', id: edId, ...d });
+};
 
 function start() {
   const ok = pw && who; $('#login').hidden = ok; $('#app').hidden = !ok;
