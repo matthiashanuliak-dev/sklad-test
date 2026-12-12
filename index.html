@@ -52,6 +52,25 @@ label{display:block;margin-top:.75rem;font-weight:700}dialog input,dialog select
 #toast button{margin-left:.5rem;min-height:2.5rem;background:var(--yellow);color:#14150a;border-color:var(--yellow)}
 #top{position:fixed;right:.75rem;bottom:5rem;width:3rem;padding:0;z-index:10;font-size:1.3rem;background:rgba(14,21,53,.92)}#top[hidden]{display:none}
 summary{min-height:3rem;display:flex;align-items:center;cursor:pointer}
+/* sklo: priesvitné s rozmazaním a dosť tmavým podkladom, aby bol text čitateľný */
+:root{--glass-bg:rgba(16,24,66,.48);--edge:rgba(255,255,255,.18);--muted:#c4ccef}
+body{background:#070b1d}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(620px 440px at 85% 8%,rgba(58,95,208,.6),transparent 70%),radial-gradient(540px 400px at 8% 88%,rgba(251,240,0,.18),transparent 70%),radial-gradient(440px 340px at 55% 58%,rgba(206,38,17,.16),transparent 70%)}
+input,select,button{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.22)}
+button:hover{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.4)}
+#q{background:rgba(5,8,24,.55)}
+.card{background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.03)),var(--glass-bg);border:1px solid var(--edge);-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 20px 40px -22px rgba(0,0,0,.85)}
+.head{background:rgba(255,255,255,.06);border-bottom:1px solid var(--edge);padding:.9rem 1rem .8rem}
+.loc{padding:.6rem 1rem}.loc+.loc{border-top:1px solid rgba(255,255,255,.12)}
+.n{background:rgba(5,8,24,.6);border-color:rgba(255,255,255,.2)}.n.zero{background:rgba(206,38,17,.28);border-color:#ff7a66}
+.foot{border-top:1px solid rgba(255,255,255,.12);padding-top:.75rem}
+.meter{background:rgba(5,8,24,.55)}
+body.scrolled header{background:rgba(7,11,29,.6);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+dialog,#login{background:rgba(14,21,53,.85);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+#toast{background:rgba(24,35,90,.82);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.tip{background:rgba(255,255,255,.08)}
+.chips button{background:rgba(255,255,255,.08)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.card,dialog,#login{background:#111a3f}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
 </style></head><body>
 <section id="login" hidden>
