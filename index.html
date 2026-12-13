@@ -82,7 +82,7 @@ dialog,#login{background:rgba(14,21,53,.85);-webkit-backdrop-filter:blur(20px);b
   <h1>Sklad</h1>
   <label>Tvoje meno<input id="who" autocomplete="off"></label>
   <label>Heslo<input id="pw" type="password" autocomplete="off"></label>
-  <button class="main" id="go" style="width:100%">Vstúpiť</button><p id="lerr" class="zero"></p>
+  <button class="main" id="go" style="width:100%;margin-top:1.25rem">Vstúpiť</button><p id="lerr" class="zero"></p>
 </section>
 <div id="app" hidden>
   <header><div class="wrap"><div class="bar">
@@ -335,6 +335,7 @@ $('#go').onclick = async () => {
   localStorage.setItem('who', who); sessionStorage.setItem('pw', pw);
   try { await call({ action: 'list' }); start(); } catch (e) { $('#lerr').textContent = e.message; pw = ''; sessionStorage.removeItem('pw'); }
 };
+['#who', '#pw'].forEach(s => $(s).addEventListener('keydown', e => { if (e.key === 'Enter') $('#go').click(); }));
 window.addEventListener('online', flush);
 start();
 </script></body></html>
