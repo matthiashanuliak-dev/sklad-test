@@ -326,7 +326,5 @@ $('#go').onclick = async () => {
   try { await call({ action: 'list' }); start(); } catch (e) { $('#lerr').textContent = e.message; pw = ''; sessionStorage.removeItem('pw'); }
 };
 window.addEventListener('online', flush);
-setInterval(() => { if (!document.hidden && !busy && !queue.length && pw && who) load(); }, 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy && !queue.length && pw && who) load(); });
 start();
 </script></body></html>
