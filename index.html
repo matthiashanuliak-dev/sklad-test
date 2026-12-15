@@ -129,12 +129,12 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 let pw = sessionStorage.getItem('pw') || '', who = localStorage.getItem('who') || '', items = [], cat = '';
 let amadeus = [], amC = {}, curEan = '';
-let flt = '', importAt = '';
+let flt = '', importAt = '', ceny = {};
 let queue = JSON.parse(localStorage.getItem('queue') || '[]');
 
 const ak = s => norm(s).replace(/[^a-z0-9]/g, '');
 function got(j) {
-  items = j.products; amadeus = j.amadeus || []; amC = {}; importAt = j.importAt || '';
+  items = j.products; amadeus = j.amadeus || []; amC = {}; importAt = j.importAt || ''; ceny = j.ceny || {};
   const am = amadeus.map(r => [ak(r[0]), Number(r[1]) || 0]);
   if (am.length) items.forEach(i => { const k = ak(i.model); if (k.length >= 4) amC[i.id] = am.reduce((s, r) => r[0].includes(k) ? s + r[1] : s, 0); });
   $('#difflbl').hidden = !am.length; render();
@@ -171,6 +171,7 @@ function send(body) { body.op = crypto.randomUUID(); body.who = who; queue.push(
 async function load() { try { got(await call({ action: 'list' })); flush(); } catch (e) { if (e.message.includes('heslo')) logout(); else $('#list').textContent = 'Nepodarilo sa načítať: ' + e.message; } }
 function logout() { sessionStorage.removeItem('pw'); pw = ''; start(); }
 
+const hk = c => { const old = Date.now() - new Date(c.at) > 30 * 864e5; return `<div class="meta ${old ? 'zero' : ''}">Heureka: ${esc(c.min)} – ${esc(c.max)} € · medián ${esc(c.med)} € · priemer ${esc(c.avg)} € (z ${esc(c.n)} ponúk, ${new Date(c.at).toLocaleDateString('sk-SK')})${old ? ' · stará cena' : ''}</div>`; };
 function render() {
   const t = norm($('#q').value).split(/\s+/).filter(Boolean), br = $('#brand').value;
   const cats = [...new Set(items.map(i => i.kategoria))].sort(), brands = [...new Set(items.map(i => i.znacka))].sort();
@@ -183,10 +184,11 @@ function render() {
   $('#flts').innerHTML = [['', 'Všetky'], ['in', 'Len skladom'], ['out', 'Vypredané (0 ks)']].map(([k, t]) => `<button class="${k === flt ? 'on' : ''}" data-flt="${k}">${t}</button>`).join('');
   const mx = Math.max(1, ...shown.map(x => x.sklad + x.predajna));
   $('#list').innerHTML = shown.map(i => {
+    const pl = ceny[i.id] ? hk(ceny[i.id]) : (i.cena ? `<div class="meta">cca ${esc(i.cena)} € (orientačne)</div>` : '');
     const am = i.id in amC ? `<div class="${amC[i.id] === i.sklad + i.predajna ? 'pos' : 'zero'}">Stará appka: ${amC[i.id]} ks (u nás ${i.sklad + i.predajna})</div>` : '';
     const loc = l => `<div class="loc"><b>${l === 'sklad' ? 'Sklad' : 'Predajňa'}</b><button class="step" data-a="adj" data-l="${l}" data-d="-1" aria-label="Ubrať">−</button><span class="n ${i[l] > 0 ? '' : 'zero'}">${esc(i[l])}</span><button class="step plus" data-a="adj" data-l="${l}" data-d="1" aria-label="Pridať">+</button></div>`;
     return `<div class="card" data-id="${esc(i.id)}"><div class="meter"><i style="width:${Math.round((i.sklad + i.predajna) / mx * 100)}%"></i></div>
-      <div class="head"><div class="brand">${esc(i.znacka)} · ${esc(i.kategoria)}</div><div class="model">${esc(i.model)}</div>${i.cena ? `<div class="meta">cca ${esc(i.cena)} € (orientačne)</div>` : ''}${am}</div>
+      <div class="head"><div class="brand">${esc(i.znacka)} · ${esc(i.kategoria)}</div><div class="model">${esc(i.model)}</div>${pl}${am}</div>
       ${loc('sklad')}${loc('predajna')}
       <div class="foot"><button class="sm" data-a="mv" data-l="sklad" ${i.sklad < 1 ? 'disabled' : ''}>Sklad → predajňa</button><button class="sm" data-a="mv" data-l="predajna" ${i.predajna < 1 ? 'disabled' : ''}>Predajňa → sklad</button><button class="sm" data-a="edit">Upraviť</button>
       <a class="lnk" href="https://www.heureka.sk/?h%5Bfraze%5D=${encodeURIComponent(i.znacka + ' ' + i.model)}" target="_blank" rel="noopener">Cena na Heureke ↗</a></div></div>`;
