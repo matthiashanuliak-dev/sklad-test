@@ -138,7 +138,6 @@
     if (i.poznamka) c.querySelector('.head').insertAdjacentHTML('beforeend', `<div class="meta">Poznámka: ${esc(i.poznamka)}</div>`);
     c.querySelector('.foot').insertAdjacentHTML('afterbegin', '<button class="sm" data-n="tag1">Cenovka</button><button class="sm" data-n="res">Rezervácia</button>');
   });
-  const r0 = render;
-  render = function () { r0.apply(this, arguments); decorate(); };
+  new MutationObserver(decorate).observe($('#list'), { childList: true });   // karty sa prekresľujú aj mimo render() (hľadanie, filtre)
   decorate();
 })();
