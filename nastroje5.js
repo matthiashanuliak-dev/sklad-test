@@ -15,7 +15,7 @@
   #sd .foot2 a{color:#9db7ff;font-weight:700;text-decoration:underline;cursor:pointer}
   </style>`);
   document.body.insertAdjacentHTML('beforeend', `<dialog id="sd"><h2 style="margin:0">Skenovať alebo nájsť podľa fotky</h2>
-    <div class="seg"><span>Cieľ:</span><button type="button" data-s="loc" data-v="sklad">Sklad</button><button type="button" data-s="loc" data-v="predajna">Predajňa</button>
+    <div class="seg"><span>Cieľ:</span><button type="button" data-s="loc" data-v="sklad">Sklad</button><button type="button" data-s="loc" data-v="predajna">Predajňa</button><button type="button" data-s="loc" data-v="male">Malé spotrebiče</button><button type="button" data-s="loc" data-v="vstavane">Vstavané spotrebiče</button><button type="button" data-s="loc" data-v="rury">Vstavané rúry</button>
     <label><input type="checkbox" id="bt"> Dávkový príjem (+1 bez zatvárania)</label></div>
     <div class="big"><button class="main" data-s="cam">Živá kamera</button><button data-s="photo">Odfoť / nahraj fotku</button></div>
     <div id="live" hidden></div>
@@ -24,7 +24,8 @@
   $('#q').insertAdjacentHTML('afterend', '<button id="scanbtn" data-s="open">Skenovať</button>');
   const sd = $('#sd');
   let cam = null, last = '', lastT = 0;
-  const loc = () => localStorage.getItem('loc') === 'predajna' ? 'predajna' : 'sklad';
+  const loc = () => ['predajna', 'male', 'vstavane', 'rury'].includes(localStorage.getItem('loc')) ? localStorage.getItem('loc') : 'sklad';
+  const LB = { sklad: 'sklad', predajna: 'predajňa', male: 'malé spotrebiče', vstavane: 'vstavané spotrebiče', rury: 'vstavané rúry' };
   const paintLoc = () => sd.querySelectorAll('[data-s=loc]').forEach(b => b.classList.toggle('on', b.dataset.v === loc()));
 
   async function stopCam() { if (cam) { const c = cam; cam = null; try { await c.stop(); } catch (e) {} try { c.clear(); } catch (e) {} } $('#live').hidden = true; }
@@ -46,7 +47,7 @@
     const l = loc(); navigator.vibrate && navigator.vibrate(60);
     send({ action: 'adjust', id: hit.id, loc: l, delta: 1 });
     const t = $('#toast'); t.hidden = false;
-    t.innerHTML = `Pridané: ${esc(hit.znacka)} ${esc(hit.model)} (+1 → ${l === 'sklad' ? 'sklad' : 'predajňa'}) <button id="undo5">Späť</button>`;
+    t.innerHTML = `Pridané: ${esc(hit.znacka)} ${esc(hit.model)} (+1 → ${LB[l]}) <button id="undo5">Späť</button>`;
     $('#undo5').onclick = () => { t.hidden = true; send({ action: 'adjust', id: hit.id, loc: l, delta: -1 }); };
     clearTimeout(window.tt); window.tt = setTimeout(() => { t.hidden = true; }, 8000);
     if (!$('#bt').checked) await closeAll();
