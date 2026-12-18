@@ -12,22 +12,27 @@
   #hd .t{color:var(--muted);font-size:.8rem}
   #hs{display:flex;gap:.5rem;margin:.5rem 0}#hs div{flex:1;text-align:center;padding:.5rem;border:1px solid var(--edge);border-radius:14px}
   #hs b{display:block;font-size:1.4rem;font-variant-numeric:tabular-nums}
-  body.light{--ink:#10163a;--muted:#4a5378;--edge:rgba(16,22,58,.2);--glass:rgba(16,22,58,.05);--blue-hi:#2f56d8;--red:#c4210f;--ok:#137a3a;--glass-bg:rgba(255,255,255,.8);background:#eef1f9;color:var(--ink)}
-  body.light::before{background:radial-gradient(620px 440px at 85% 8%,rgba(111,147,255,.3),transparent 70%),radial-gradient(540px 400px at 8% 88%,rgba(251,240,0,.3),transparent 70%)}
-  body.light input,body.light select,body.light button{background:#fff;color:var(--ink);border-color:rgba(16,22,58,.25)}
-  body.light button:hover{background:#eaeefc;border-color:rgba(16,22,58,.45)}
-  body.light button.main,body.light .step.plus,body.light #toast button{background:var(--yellow);color:#14150a;border-color:var(--yellow)}
+  body.light{--ink:#10163a;--muted:#46507a;--edge:rgba(16,22,58,.16);--glass:rgba(255,255,255,.55);--blue-hi:#2f56d8;--red:#c4210f;--ok:#137a3a;--glass-bg:rgba(255,255,255,.55);background:#e9eefb;color:var(--ink)}
+  body.light::before{background:radial-gradient(620px 440px at 85% 8%,rgba(58,95,208,.5),transparent 70%),radial-gradient(540px 400px at 8% 88%,rgba(251,240,0,.55),transparent 70%),radial-gradient(440px 340px at 55% 58%,rgba(206,38,17,.2),transparent 70%)}
+  body.light input,body.light select,body.light button{background:rgba(255,255,255,.62);color:var(--ink);border-color:rgba(16,22,58,.2);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  body.light button:hover{background:rgba(255,255,255,.92);border-color:rgba(16,22,58,.4)}
+  body.light #q{background:rgba(255,255,255,.75)}
+  body.light .chips button,body.light #sum div,body.light .tip{background:rgba(255,255,255,.6);border-color:rgba(16,22,58,.14);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+  body.light button.main,body.light .step.plus,body.light #toast button{background:var(--yellow);color:#14150a;border-color:var(--yellow);box-shadow:0 10px 26px -10px rgba(190,176,0,.85)}
   body.light .chips .on,body.light .logo-pick .on,body.light button.sm.cmp.on,body.light #mic.on{background:var(--blue-hi);color:#fff;border-color:var(--blue-hi)}
-  body.light #q{background:#fff}
-  body.light .card{background:rgba(255,255,255,.88);box-shadow:0 12px 26px -18px rgba(16,22,58,.45)}
-  body.light .head{background:rgba(16,22,58,.04)}
-  body.light .n{background:#fff}body.light .n.zero{background:rgba(206,38,17,.12);border-color:#ce2611}
-  body.light .meter{background:rgba(16,22,58,.1)}
-  body.light dialog,body.light #login{background:#fff}
+  body.light .card{background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(255,255,255,.42)),rgba(255,255,255,.3);border:1px solid rgba(255,255,255,.85);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(16,22,58,.07),0 22px 44px -26px rgba(36,64,142,.55)}
+  @media (hover:hover){body.light .card:hover{border-color:rgba(47,86,216,.5);box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(47,86,216,.35),0 26px 50px -24px rgba(36,64,142,.7)}}
+  body.light .card::after{background:radial-gradient(260px circle at var(--mx,50%) var(--my,0%),rgba(47,86,216,.16),transparent 70%)}
+  body.light .head{background:rgba(255,255,255,.5);border-bottom:1px solid rgba(16,22,58,.1)}
+  body.light .loc+.loc{border-top-color:rgba(16,22,58,.08)}body.light .foot{border-top:1px solid rgba(16,22,58,.1)}
+  body.light .n{background:rgba(255,255,255,.85)}body.light .n.zero{background:rgba(206,38,17,.12);border-color:#ce2611}
+  body.light .meter{background:rgba(16,22,58,.08)}
+  body.light dialog,body.light #login{background:rgba(255,255,255,.8);border:1px solid rgba(255,255,255,.9);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);box-shadow:0 30px 70px -30px rgba(16,22,58,.5)}
+  body.light dialog::backdrop{background:rgba(16,22,58,.35)}
   body.light select option{background:#fff;color:var(--ink)}
-  body.light.scrolled header{background:rgba(238,241,249,.88)}
-  body.light #sum div,body.light .tip{background:rgba(255,255,255,.85)}
-  body.light #toast{background:#fff}body.light #top{background:#fff}
+  body.light.scrolled header{background:rgba(233,238,251,.72);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 1px 0 rgba(16,22,58,.12)}
+  body.light #toast{background:rgba(255,255,255,.88);color:var(--ink);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  body.light #top{background:rgba(255,255,255,.88)}
   body.light .lnk{color:#2f56d8}
   body.light .logo{background:#0b1029;border-radius:12px;padding:.2rem .5rem}
   </style>`);
