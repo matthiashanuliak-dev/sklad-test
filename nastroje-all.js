@@ -87,6 +87,18 @@
       <div class="list">${pairs.length ? pairs.slice(0, 60).map(([a, b]) => `<div>${line(a)} ≈ ${line(b)}</div>`).join('') + (pairs.length > 60 ? `<div>… a ďalších ${pairs.length - 60}</div>` : '') : '<div>Žiadne nenájdené.</div>'}</div>`);
   }
 
+  // ---- Export a záloha ----
+  const raw = () => window.skladRawProducts ? window.skladRawProducts() : items;
+  const stamp = () => new Date().toISOString().slice(0, 10);
+  const dl = (name, text, type) => { const u = URL.createObjectURL(new Blob([text], { type })), a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000); };
+  const XC = [['id', 'id'], ['znacka', 'Značka'], ['model', 'Model'], ['kategoria', 'Druh'], ['sklad', 'Sklad'], ['predajna', 'Predajňa'], ['male', 'Malé spotrebiče'], ['vstavane', 'Vstavané spotrebiče'], ['rury', 'Vstavané rúry'],
+    ['amadeus', 'Amadeus ks'], ['amnakup', 'Nákupná cena'], ['amcena', 'Predajná cena'], ['cena', 'Cena v appke'], ['ean', 'EAN'], ['amcislo', 'Číslo Amadeus'], ['amdatum', 'Posledný pohyb'], ['archiv', 'Archív'], ['poznamka', 'Poznámka'],
+    ['energ', 'Energ. trieda'], ['kapacita', 'Kapacita'], ['rozmery', 'Rozmery'], ['hlucnost', 'Hlučnosť'], ['farba', 'Farba'], ['typinst', 'Inštalácia'], ['kody', 'Alternatívne kódy'], ['eprel', 'EPREL'], ['parzdroj', 'Zdroj parametrov']];
+  const NUMC = ['amnakup', 'amcena', 'cena'];
+  const cc = (k, v) => { let s = v === undefined || v === null ? '' : String(v); if (NUMC.includes(k) && s !== '' && !isNaN(Number(s))) s = s.replace('.', ','); return /[;"\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const exportCsv = () => { const r = raw(); dl(`sklad-${stamp()}.csv`, '\ufeff' + [XC.map(c => c[1]).join(';')].concat(r.map(i => XC.map(c => cc(c[0], i[c[0]])).join(';'))).join('\r\n'), 'text/csv;charset=utf-8'); };
+  const exportJson = () => { const r = raw(); dl(`sklad-zaloha-${stamp()}.json`, JSON.stringify({ exportovane: new Date().toISOString(), kto: who, pocet: r.length, produkty: r }), 'application/json'); };
+
   // ---- Tlač inventúry ----
   function inventoryPrint() {
     const r = shown();
@@ -121,7 +133,7 @@
     const b = e.target.closest('[data-n]'); if (!b) return;
     const a = b.dataset.n, id = b.closest('.card')?.dataset.id;
     if (a === 'x') nd.close();
-    else if (a === 'tools') open(`<h2 style="margin:0">Nástroje</h2><div class="stack"><button data-n="tags">Cenovky zobrazených produktov</button><button data-n="order">Zoznam na objednanie</button><button data-n="dups">Možné duplicity</button><button data-n="inv">Tlač inventúry (zobrazené)</button></div>`);
+    else if (a === 'tools') open(`<h2 style="margin:0">Nástroje</h2><div class="stack"><button data-n="tags">Cenovky zobrazených produktov</button><button data-n="order">Zoznam na objednanie</button><button data-n="dups">Možné duplicity</button><button data-n="inv">Tlač inventúry (zobrazené)</button><button data-n="csv">Export do Excelu (CSV)</button><button data-n="json">Záloha (JSON)</button></div>`);
     else if (a === 'tags') tagsDialog(shown().map(i => i.id));
     else if (a === 'tag1') tagsDialog([id]);
     else if (a === 'tagprint') { const d = Math.min(99, Math.max(0, Number(String($('#ndisc').value).replace(',', '.')) || 0)); printHtml(`<div class="tags">${tagIds.map(x => tagHtml(byId(x), d)).join('')}</div>`); }
@@ -130,6 +142,7 @@
     else if (a === 'oprint') printHtml('<h2>Na objednanie – ' + new Date().toLocaleDateString('sk-SK') + '</h2><table><tbody>' + orderRows(orderT()).map(i => `<tr><td>${esc(i.znacka)}</td><td>${esc(i.model)}</td><td>${esc(i.kategoria)}</td><td>${qty(i)} ks</td></tr>`).join('') + '</tbody></table>');
     else if (a === 'dups') dupDialog();
     else if (a === 'inv') inventoryPrint();
+    else if (a === 'csv') { nd.close(); exportCsv(); } else if (a === 'json') { nd.close(); exportJson(); }
     else if (a === 'res') resDialog(id);
     else if (a === 'resgo') resGo();
   });
@@ -155,6 +168,7 @@
   #cd th,#cd td{padding:.4rem .5rem;border-bottom:1px solid rgba(255,255,255,.14);text-align:left;vertical-align:top}
   #cd th{color:var(--muted);font-weight:700;white-space:nowrap}
   #cd .wide{overflow-x:auto;margin:.5rem 0}
+  #cd .best{color:var(--ok);font-weight:800}#cd .pm{margin:.5rem 0;padding:.5rem .6rem;border:1px solid var(--edge);border-radius:12px}#cd .pl{color:var(--ok)}#cd .mn{color:var(--red)}#cd .src{font-size:.8rem;color:var(--muted)}#cd{width:min(52rem,98vw)}
   button.sm.cmp.on{background:var(--blue-hi);color:#0a1030;border-color:var(--blue-hi)}
   </style>`);
   document.body.insertAdjacentHTML('beforeend', '<dialog id="cd"></dialog>');
@@ -182,15 +196,43 @@
     if (!b) { $('#add').insertAdjacentHTML('afterend', '<button id="cmpgo" data-c="go"></button>'); b = $('#cmpgo'); }
     b.textContent = `Porovnať (${sel.size})`;
   };
-  const hk = id => { const c = ceny[id]; return c ? `${esc(c.min)} – ${esc(c.max)} €, medián ${esc(c.med)} € (${esc(c.n)} ponúk, ${new Date(c.at).toLocaleDateString('sk-SK')})` : '—'; };
+  const num = x => { const m = String(x || '').replace(',', '.').match(/\d+(\.\d+)?/); return m ? Number(m[0]) : 0; };
+  const price = i => Number(i.amcena) || num(i.cena);
+  const ENR = ['A+++', 'A++', 'A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G'];
+  const enr = i => { const n = ENR.indexOf(String(i.energ || '').trim().toUpperCase()); return n < 0 ? null : n; };
+  const dims = i => (String(i.rozmery || '').replace(',', '.').match(/\d+(\.\d+)?/g) || []).map(Number);
+  const eur = n => n.toLocaleString('sk-SK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  const hk = id => { const c = ceny[id]; return c ? `${eur(Number(c.min))} – ${eur(Number(c.max))}, medián ${eur(Number(c.med))} (${esc(c.n)} ponúk, ${new Date(c.at).toLocaleDateString('sk-SK')})` : '—'; };
+  const bestSet = (vals, mode) => { const v = vals.filter(x => x !== null); if (v.length < 2) return new Set(); const t = mode === 'min' ? Math.min(...v) : Math.max(...v); if (v.every(x => x === t)) return new Set(); return new Set(vals.map((x, k) => x === t ? k : -1).filter(k => k >= 0)); };
   function compare() {
     const r = [...sel].map(byId).filter(Boolean);
-    const row = (l, f) => `<tr><th>${l}</th>${r.map(i => `<td>${f(i)}</td>`).join('')}</tr>`;
+    const P = r.map(i => price(i) || null), K = r.map(i => num(i.kapacita) || null), H = r.map(i => num(i.hlucnost) || null), E = r.map(enr), W = r.map(i => dims(i)[0] || null);
+    const bP = bestSet(P, 'min'), bK = bestSet(K, 'max'), bH = bestSet(H, 'min'), bE = bestSet(E, 'min'), bW = bestSet(W, 'min');
+    const wP = bestSet(P, 'max'), wK = bestSet(K, 'min'), wH = bestSet(H, 'max'), wE = bestSet(E, 'max'), wW = bestSet(W, 'max');
+    const vs = i => { const m = Number(ceny[i.id] && ceny[i.id].med) || 0, p = price(i); return m && p ? p / m - 1 : null; };
+    const pm = d => d === null ? '—' : `${d > 0 ? '+' : ''}${(d * 100).toFixed(0)} %`;
+    const row = (l, f) => `<tr><th>${l}</th>${r.map((i, k) => `<td>${f(i, k)}</td>`).join('')}</tr>`;
+    const cell = (set, k, t) => set.has(k) ? `<b class="best">${t}</b>` : t;
+    const verdict = r.map((i, k) => {   // plusy a mínusy z čísel v kartách (nie od AI)
+      const plus = [], minus = [], d = vs(i), tot = Number(i.sklad) + Number(i.predajna);
+      if (bP.has(k)) plus.push(`najnižšia cena (${eur(P[k])})`); if (wP.has(k)) minus.push(`najvyššia cena (${eur(P[k])})`);
+      if (d !== null && d <= -0.03) plus.push(`pod mediánom Heureky (${pm(d)})`); if (d !== null && d >= 0.03) minus.push(`nad mediánom Heureky (${pm(d)})`);
+      if (bK.has(k)) plus.push(`najväčšia kapacita (${i.kapacita})`); if (wK.has(k)) minus.push(`najmenšia kapacita (${i.kapacita})`);
+      if (bH.has(k)) plus.push(`najtichší (${i.hlucnost})`); if (wH.has(k)) minus.push(`najhlučnejší (${i.hlucnost})`);
+      if (bE.has(k)) plus.push(`najlepšia energ. trieda (${i.energ})`); if (wE.has(k)) minus.push(`najhoršia energ. trieda (${i.energ})`);
+      if (bW.has(k)) plus.push(`najužší (${W[k]} cm)`); if (wW.has(k)) minus.push(`najširší (${W[k]} cm)`);
+      if (tot > 0) plus.push(`skladom ${tot} ks`); else minus.push('nie je skladom');
+      return `<div class="pm"><b>${esc(i.znacka)} ${esc(i.model)}</b>${plus.map(x => `<div class="pl">+ ${esc(x)}</div>`).join('')}${minus.map(x => `<div class="mn">− ${esc(x)}</div>`).join('')}${/AI/.test(i.parzdroj || '') ? '<div class="src">Parametre sú od AI, treba ich overiť.</div>' : ''}</div>`;
+    }).join('');
     cd.innerHTML = `<h2 style="margin:0">Porovnanie</h2><div class="wide"><table>
       ${row('Značka', i => esc(i.znacka))}${row('Model', i => '<b>' + esc(i.model) + '</b>')}${row('Druh', i => esc(i.kategoria))}
-      ${row('Sklad', i => esc(i.sklad))}${row('Predajňa', i => esc(i.predajna))}${row('Spolu', i => qty(i))}
-      ${row('Cena', i => i.cena ? esc(i.cena) + ' €' : '—')}${row('Heureka', i => hk(i.id))}${row('Poznámka', i => esc(i.poznamka || '—'))}
-      </table></div><div class="row"><button data-c="clear">Zrušiť výber</button><button class="main" data-c="close">Zavrieť</button></div>`;
+      ${row('Naša cena', (i, k) => P[k] ? cell(bP, k, eur(P[k])) : '—')}${row('Heureka', i => hk(i.id))}${row('Oproti Heureke', i => pm(vs(i)))}
+      ${row('Energ. trieda', (i, k) => i.energ ? cell(bE, k, esc(i.energ)) : '—')}${row('Kapacita', (i, k) => i.kapacita ? cell(bK, k, esc(i.kapacita)) : '—')}
+      ${row('Rozmery', (i, k) => i.rozmery ? cell(bW, k, esc(i.rozmery)) : '—')}${row('Hlučnosť', (i, k) => i.hlucnost ? cell(bH, k, esc(i.hlucnost)) : '—')}
+      ${row('Farba', i => esc(i.farba || '—'))}${row('Inštalácia', i => esc(i.typinst || '—'))}
+      ${row('Skladom spolu', i => Number(i.sklad) + Number(i.predajna))}${row('Predajňa', i => esc(i.predajna))}${row('Poznámka', i => esc(i.poznamka || '—'))}
+      </table></div><h3 style="margin:.75rem 0 0">Plusy a mínusy</h3><div class="src">Vypočítané z čísel v kartách (nie od AI). Chýbajúce parametre sa nepočítajú.</div>${verdict}
+      <div class="row"><button data-c="clear">Zrušiť výber</button><button class="main" data-c="close">Zavrieť</button></div>`;
     cd.showModal();
   }
   document.addEventListener('click', e => {
@@ -292,41 +334,41 @@
   #hd .t{color:var(--muted);font-size:.8rem}
   #hs{display:flex;gap:.5rem;margin:.5rem 0}#hs div{flex:1;text-align:center;padding:.5rem;border:1px solid var(--edge);border-radius:14px}
   #hs b{display:block;font-size:1.4rem;font-variant-numeric:tabular-nums}
-  /* ===== Vzhľad: Teplý grafit (tmavý) a Jemná oliva (svetlý) režim, jemné sklo a modré ohraničenie tlačidiel ===== */
-  :root{--bg:#1f1e1d;--ink:#f1efe8;--muted:#b9b6aa;--glass:rgba(255,255,255,.06);--edge:rgba(255,255,255,.11);--btn-edge:rgba(104,142,255,.46);--btn-edge-hi:#7fa1ff;--blue-hi:#3b64db;--red:#ff8a73;--ok:#a8cf86;--glass-bg:rgba(44,43,41,.74);--hi:rgba(255,255,255,.15);--sh:rgba(0,0,0,.62);--btn-a:rgba(255,255,255,.10);--btn-b:rgba(255,255,255,.04);--on-t:#fff;--surf:rgba(38,37,35,.94)}
-  body{color-scheme:dark;background:#1f1e1d;color:var(--ink)}
-  body::before{background:radial-gradient(640px 460px at 86% 6%,rgba(217,119,87,.16),transparent 70%),radial-gradient(560px 420px at 6% 92%,rgba(251,240,0,.07),transparent 70%),radial-gradient(460px 360px at 55% 58%,rgba(206,38,17,.06),transparent 70%)}
-  body.light{--bg:#e1e0ce;--ink:#24251b;--muted:#555745;--edge:rgba(36,37,27,.14);--btn-edge:rgba(47,86,216,.46);--btn-edge-hi:#2447bf;--glass:rgba(255,250,238,.52);--blue-hi:#2f56d8;--red:#9e1f10;--ok:#1f6e3a;--glass-bg:rgba(230,229,212,.82);--hi:rgba(249,248,234,.62);--sh:rgba(52,52,32,.26);--btn-a:rgba(241,240,226,.95);--btn-b:rgba(228,227,208,.85);--on-t:#fff;--surf:rgba(231,230,213,.97);color-scheme:light;background:#e1e0ce;color:var(--ink)}
-  body.light::before{background:radial-gradient(640px 460px at 86% 6%,rgba(56,92,202,.10),transparent 70%),radial-gradient(560px 420px at 6% 92%,rgba(208,186,82,.20),transparent 70%),radial-gradient(460px 360px at 55% 58%,rgba(148,158,86,.13),transparent 70%)}
-  input,select,button{background:linear-gradient(180deg,var(--btn-a),var(--btn-b));border:1px solid var(--edge);color:var(--ink);box-shadow:inset 0 1px 0 var(--hi),0 1px 2px rgba(0,0,0,.12)}button{border-color:var(--btn-edge)}
+  /* ===== Vzhľad: grafitový (tmavý) a krémový (svetlý) režim, sklovité tlačidlá a karty ===== */
+  :root{--bg:#1f1e1d;--ink:#f1efe8;--muted:#b9b6aa;--glass:rgba(255,255,255,.06);--edge:rgba(255,255,255,.11);--blue-hi:#d97757;--red:#ff8a73;--ok:#a8cf86;--glass-bg:rgba(44,43,41,.74);--hi:rgba(255,255,255,.13);--sh:rgba(0,0,0,.7);--btn-a:rgba(255,255,255,.11);--btn-b:rgba(255,255,255,.04);--on-t:#1b1a18;--surf:rgba(38,37,35,.92)}
+  body{color-scheme:dark;background:#1f1e1d}
+  body::before{background:radial-gradient(640px 460px at 86% 6%,rgba(217,119,87,.17),transparent 70%),radial-gradient(560px 420px at 6% 92%,rgba(251,240,0,.07),transparent 70%),radial-gradient(460px 360px at 55% 58%,rgba(206,38,17,.07),transparent 70%)}
+  body.light{--ink:#1f1e1c;--muted:#6a665b;--edge:rgba(31,30,28,.15);--glass:rgba(255,255,255,.6);--blue-hi:#c15f3c;--red:#c4210f;--ok:#4f7a2d;--glass-bg:rgba(255,255,255,.64);--hi:rgba(255,255,255,.95);--sh:rgba(80,60,30,.45);--btn-a:rgba(255,255,255,.9);--btn-b:rgba(255,255,255,.5);--on-t:#fff;--surf:rgba(252,250,245,.94);color-scheme:light;background:#f5f3ec;color:var(--ink)}
+  body.light::before{background:radial-gradient(640px 460px at 86% 6%,rgba(217,119,87,.20),transparent 70%),radial-gradient(560px 420px at 6% 92%,rgba(251,240,0,.26),transparent 70%),radial-gradient(460px 360px at 55% 58%,rgba(206,38,17,.07),transparent 70%)}
+  input,select,button{background:linear-gradient(180deg,var(--btn-a),var(--btn-b));border:1px solid var(--edge);color:var(--ink);box-shadow:inset 0 1px 0 var(--hi),0 1px 2px rgba(0,0,0,.18)}
   header button,header select,.chips button,#sum div,.tip{-webkit-backdrop-filter:blur(12px) saturate(140%);backdrop-filter:blur(12px) saturate(140%)}
-  button:hover{background:linear-gradient(180deg,rgba(104,142,255,.20),rgba(59,100,219,.10));border-color:var(--btn-edge-hi);transform:translateY(-1px)}
-  body.light button:hover{background:linear-gradient(180deg,rgba(252,248,238,.98),rgba(232,237,252,.85));border-color:var(--btn-edge-hi)}
-  button:disabled:hover{transform:none;border-color:var(--btn-edge)}
-  input:focus,select:focus{border-color:var(--btn-edge-hi);box-shadow:0 0 0 3px rgba(59,100,219,.24),inset 0 1px 0 var(--hi);outline:none}
-  #q{background:rgba(0,0,0,.22);border-color:var(--edge)}body.light #q{background:rgba(239,238,224,.92);border-color:var(--btn-edge)}
-  button.main,#toast button{background:linear-gradient(180deg,#f5e95a,#e8da00 60%,#d8c900);color:#17160c;border-color:#bfb200;box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 6px 18px -10px rgba(180,168,0,.45)}button.main:hover,#toast button:hover{background:linear-gradient(180deg,#f9f076,#efe21f 60%,#dfd100);color:#17160c;border-color:#9e9200}
-  .step.plus{background:linear-gradient(180deg,color-mix(in srgb,var(--blue-hi) 18%,transparent),color-mix(in srgb,var(--blue-hi) 10%,transparent));color:var(--ink);border-color:var(--btn-edge);box-shadow:inset 0 1px 0 var(--hi)}.step.plus:hover{background:color-mix(in srgb,var(--blue-hi) 26%,transparent);color:var(--ink);border-color:var(--btn-edge-hi)}body.light .step.plus{background:linear-gradient(180deg,rgba(235,240,254,.92),rgba(221,230,252,.82));color:#1f388f;border-color:var(--btn-edge)}body.light .step.plus:hover{background:rgba(214,225,252,.96);border-color:var(--btn-edge-hi)}
-  body .chips .on,body .logo-pick .on,body #iv .tabs .on,body button.sm.cmp.on,body #mic.on{background:linear-gradient(180deg,#4c72e4,var(--blue-hi));color:var(--on-t);border-color:var(--blue-hi)}
-  .card{background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.02)),var(--glass-bg);border:1px solid rgba(104,142,255,.22);-webkit-backdrop-filter:blur(18px) saturate(145%);backdrop-filter:blur(18px) saturate(145%);box-shadow:inset 0 1px 0 var(--hi),0 18px 34px -22px var(--sh)}
-  body.light .card{background:linear-gradient(180deg,rgba(238,237,223,.88),rgba(228,227,208,.76)),var(--glass-bg);border-color:rgba(47,86,216,.20)}
-  .card::after{background:radial-gradient(260px circle at var(--mx,50%) var(--my,0%),rgba(76,114,228,.16),transparent 70%)}
-  @media (hover:hover){.card:hover{border-color:rgba(104,142,255,.48);box-shadow:inset 0 1px 0 var(--hi),0 20px 38px -22px rgba(47,86,216,.30)}body.light .card:hover{border-color:rgba(47,86,216,.46);box-shadow:inset 0 1px 0 var(--hi),0 0 0 1px rgba(47,86,216,.20),0 20px 38px -24px rgba(47,86,216,.28)}}
+  button:hover{background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.08));border-color:var(--blue-hi);transform:translateY(-1px)}
+  body.light button:hover{background:#fff;border-color:var(--blue-hi)}
+  button:disabled:hover{transform:none;border-color:var(--edge)}
+  input:focus,select:focus{border-color:var(--blue-hi);box-shadow:0 0 0 3px rgba(217,119,87,.3),inset 0 1px 0 var(--hi)}
+  #q{background:rgba(0,0,0,.2)}body.light #q{background:rgba(255,255,255,.8)}
+  button.main,.step.plus,#toast button{background:linear-gradient(180deg,#fff45f,#fbf000 55%,#e8dd00);color:#14150a;border-color:#fbf000;box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 10px 26px -10px rgba(251,240,0,.55)}
+  button.main:hover,.step.plus:hover{background:linear-gradient(180deg,#fff97d,#fff34a 55%,#f0e500);color:#14150a;border-color:#fff34a}
+  .chips .on,.logo-pick .on,#iv .tabs .on,button.sm.cmp.on,#mic.on{background:linear-gradient(180deg,color-mix(in srgb,var(--blue-hi) 85%,#fff),var(--blue-hi));color:var(--on-t);border-color:var(--blue-hi)}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.015)),var(--glass-bg);border:1px solid var(--edge);-webkit-backdrop-filter:blur(16px) saturate(140%);backdrop-filter:blur(16px) saturate(140%);box-shadow:inset 0 1px 0 var(--hi),0 18px 36px -24px var(--sh)}
+  body.light .card{background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,.5)),var(--glass-bg)}
+  .card::after{background:radial-gradient(260px circle at var(--mx,50%) var(--my,0%),rgba(217,119,87,.15),transparent 70%)}
+  @media (hover:hover){.card:hover{border-color:rgba(217,119,87,.5);box-shadow:inset 0 1px 0 var(--hi),0 22px 44px -22px rgba(217,119,87,.4)}}
   @media (max-width:700px){.card{-webkit-backdrop-filter:none;backdrop-filter:none}}   /* telefón: bez rozmazania kariet (rýchlejšie, vzhľad takmer rovnaký) */
-  .head{background:rgba(255,255,255,.045);border-bottom:1px solid var(--edge)}body.light .head{background:rgba(217,216,195,.68)}
-  .loc+.loc,.foot{border-top:1px solid var(--edge)}#cd th,#cd td,#nd .list div{border-bottom-color:var(--edge)}#login .logo-pick{border-top-color:var(--edge)}
-  .n{background:rgba(0,0,0,.20);border:1px solid var(--edge)}body.light .n{background:rgba(237,236,221,.92);border-color:rgba(36,37,27,.14)}
-  .n.zero{background:transparent;border:1px dashed var(--edge);color:var(--muted);opacity:.78}body.light .n.zero{background:rgba(0,0,0,.025);border-color:var(--edge);color:var(--muted)}
-  .meter{background:rgba(0,0,0,.25)}body.light .meter{background:rgba(37,34,28,.10)}
-  #sum div,.tip{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.02)),var(--glass-bg);border:1px solid var(--edge)}body.light #sum div,body.light .tip{background:linear-gradient(180deg,rgba(238,237,223,.88),rgba(228,227,208,.76)),var(--glass-bg)}body.light .tip{border-color:var(--btn-edge)}
-  dialog,#login{background:var(--surf);border:1px solid var(--btn-edge);color:var(--ink);-webkit-backdrop-filter:blur(22px) saturate(145%);backdrop-filter:blur(22px) saturate(145%);box-shadow:0 26px 60px -30px var(--sh)}
-  dialog::backdrop{background:rgba(12,12,11,.56)}body.light dialog::backdrop{background:rgba(56,44,24,.30)}
-  select option{background:#2c2b29;color:#f1efe8}body.light select option{background:#e5e4d2;color:#24251b}
-  body.scrolled header{background:rgba(31,30,29,.78);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 1px 0 var(--edge)}
-  body.light.scrolled header{background:rgba(225,224,206,.90);box-shadow:0 1px 0 rgba(47,86,216,.14)}
-  #toast{background:rgba(48,47,44,.94);color:#f1efe8;border:1px solid var(--btn-edge);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}body.light #toast{background:rgba(233,232,215,.96);color:#24251b;border-color:var(--btn-edge)}
-  #top{background:rgba(48,47,44,.94);border:1px solid var(--btn-edge)}body.light #top{background:rgba(233,232,215,.96);color:#24251b}
-  .lnk{color:#8eadff}body.light .lnk,body.light #sd .foot2 a{color:#2649bd}
+  .head{background:rgba(255,255,255,.04);border-bottom:1px solid var(--edge)}body.light .head{background:rgba(255,255,255,.5)}
+  .loc+.loc{border-top:1px solid var(--edge)}.foot{border-top:1px solid var(--edge)}
+  .n{background:rgba(0,0,0,.22);border:1px solid var(--edge)}body.light .n{background:rgba(255,255,255,.88)}
+  .n.zero{background:rgba(206,38,17,.22);border-color:#e0553f}body.light .n.zero{background:rgba(206,38,17,.12)}
+  .meter{background:rgba(0,0,0,.25)}body.light .meter{background:rgba(31,30,28,.08)}
+  #sum div,.tip{background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02)),var(--glass-bg);border:1px solid var(--edge)}
+  dialog,#login{background:var(--surf);border:1px solid var(--edge);color:var(--ink);-webkit-backdrop-filter:blur(22px) saturate(140%);backdrop-filter:blur(22px) saturate(140%);box-shadow:0 30px 70px -30px var(--sh)}
+  dialog::backdrop{background:rgba(12,12,11,.6)}body.light dialog::backdrop{background:rgba(60,50,30,.35)}
+  select option{background:#2c2b29;color:#f1efe8}body.light select option{background:#fbfaf6;color:#1f1e1c}
+  body.scrolled header{background:rgba(31,30,29,.72);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 1px 0 var(--edge)}
+  body.light.scrolled header{background:rgba(245,243,236,.8)}
+  #toast{background:rgba(48,47,44,.93);color:#f1efe8;border:1px solid var(--edge);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}body.light #toast{background:rgba(252,250,245,.95);color:#1f1e1c}
+  #top{background:rgba(48,47,44,.93)}body.light #top{background:rgba(252,250,245,.95)}
+  .lnk{color:#e9a387}body.light .lnk{color:#b4522f}
   body.light .logo{background:#1f1e1d;border-radius:12px;padding:.2rem .5rem}
   </style>`);
   document.body.insertAdjacentHTML('beforeend', '<dialog id="hd"></dialog>');
@@ -682,6 +724,7 @@
   // ---- 1) Zobrazenie: stránkovanie, vlastný filter a zoradenie na hotovom HTML kariet ----
   const view = window.skladView = { pred: null, cmp: null };
   let limit = 60, shownIds = [];
+  const preds = () => [view.pred, view.pred2].filter(Boolean);   // filter z nastroje10 + filter parametrov z nastroje12
   const MARK = '<div class="card" data-id="', desc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { limit += 60; render(); } }), { rootMargin: '400px' }) : null;
   Object.defineProperty($('#list'), 'innerHTML', {
@@ -689,9 +732,9 @@
     set(v) {
       const parts = String(v).split(MARK); let head = parts.shift(), cards = parts.map(p => MARK + p);
       const idOf = c => c.slice(MARK.length, c.indexOf('"', MARK.length));
-      if (view.pred || view.cmp) {
+      if (preds().length || view.cmp) {
         const mp = new Map(items.map(i => [i.id, i])); let rows = cards.map(c => ({ c, it: mp.get(idOf(c)) })).filter(r => r.it);
-        if (view.pred) rows = rows.filter(r => view.pred(r.it));
+        if (preds().length) rows = rows.filter(r => preds().every(f => f(r.it)));
         if (view.cmp) rows.sort((a, b) => view.cmp(a.it, b.it));
         cards = rows.map(r => r.c); if (!cards.length) head = '<p>Nič sa nenašlo. Skús iný filter.</p>';
       }
@@ -705,8 +748,27 @@
   window.skladRerender = () => { limit = 60; render(); };
   // Archív (staré karty z Amadeusu) je skrytý, kým sa nehľadá alebo nezapne: pôvodný render dostane menší zoznam (rýchlejšie)
   view.showArchive = false;
-  const hideArch = () => !view.showArchive && !$('#q').value.trim();
-  const r8 = render; render = function () { if (!hideArch()) return r8.apply(this, arguments); const all = items; items = all.filter(i => Number(i.archiv) !== 1); try { return r8.apply(this, arguments); } finally { items = all; } };
+  // Hľadanie vo všetkom (značka, model, druh, poznámka, EAN, číslo z Amadeusu, parametre); pôvodný render dostane len zhody (rýchlejšie)
+  const hay = i => norm([i.znacka, i.model, i.kategoria, i.poznamka, i.ean, i.amcislo, i.kapacita, i.energ, i.farba, i.typinst, i.popis, i.kody].join(' '));
+  const r8 = render;
+  render = function () {
+    const qEl = $('#q'), qv = qEl.value, tk = norm(qv).split(/\s+/).filter(Boolean), all = items, brSel = $('#brand').value;
+    if (tk.length) items = all.filter(i => { const h = hay(i); return tk.every(w => h.includes(w)); });
+    else if (!view.showArchive) items = all.filter(i => Number(i.archiv) !== 1);
+    const base = (view.showArchive || tk.length) ? all : items, a = qEl.selectionStart, b = qEl.selectionEnd;
+    if (tk.length) qEl.value = '';
+    try { return r8.apply(this, arguments); }
+    finally {
+      if (tk.length) { qEl.value = qv; try { qEl.setSelectionRange(a, b); } catch (e) {} }
+      items = all;
+      // druhy a značky ostávajú úplné aj pri hľadaní
+      const cats = [...new Set(base.map(i => i.kategoria))].sort(), brands = [...new Set(base.map(i => i.znacka))].sort();
+      $('#cats').innerHTML = ['', ...cats].map(c => `<button class="${c === cat ? 'on' : ''}" data-cat="${esc(c)}">${c ? esc(c) : 'Všetko'}</button>`).join('');
+      if ($('#brand').options.length !== brands.length + 1) $('#brand').innerHTML = '<option value="">Všetky značky</option>' + brands.map(x => `<option>${esc(x)}</option>`).join('');
+      $('#brand').value = brSel;
+    }
+  };
+  window.skladRawProducts = () => raw.size ? [...raw.values()] : items;
   const debounce = (f, ms) => { let t; return function () { clearTimeout(t); t = setTimeout(() => f.apply(this, arguments), ms); }; };
   $('#q').oninput = debounce(() => { limit = 60; render(); }, 150);     // hľadanie s malým oneskorením
   $('#diff').onchange = () => { limit = 60; render(); }; $('#brand').onchange = () => { limit = 60; render(); };
@@ -721,7 +783,7 @@
   const c1 = call;
   call = async function (body) {
     body = body || {}; if (body.who === undefined && who) body.who = who;
-    if (!['ai', 'history', 'amimport'].includes(body.action) && syncT && raw.size && Date.now() - lastFull < 600000) body.since = syncT;
+    if (!['ai', 'aipar', 'history', 'amimport'].includes(body.action) && syncT && raw.size && Date.now() - lastFull < 600000) body.since = syncT;
     let j = await c1.call(this, body), merged = false;
     if (j && j.products && j.partial) {
       j.products.forEach(p => raw.set(p.id, { ...p }));
@@ -993,4 +1055,73 @@
     if (window.skladToast) window.skladToast(`Rozmiestnenie odoslané: ${changes.length} produktov.`);
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-rz]'); if (!b) return; const a = b.dataset.rz; if (a === 'open') dlg(); else if (a === 'close') $('#rz').close(); else if (a === 'apply') apply(); });
+})();
+
+/* ===== nastroje12.js ===== */
+/* Sklad – nástroje (dávka 12): parametre produktu (úprava, AI doplnenie), filtre podľa parametrov, ceny a parametre na karte.
+   Načítať po nastroje10.js. Vyžaduje nový Code.gs. Používa: items, cat, ceny, call, send, who, opt, openEdit, edId, norm, esc, $. */
+(() => {
+  const P = ['energ', 'kapacita', 'rozmery', 'hlucnost', 'farba', 'typinst', 'popis', 'kody', 'eprel'];
+  const L = { energ: ['Energ. trieda', 'A, B, C…'], kapacita: ['Kapacita / objem', '9 kg / 340 l'], rozmery: ['Rozmery (Š×H×V cm)', '60×59×85'], hlucnost: ['Hlučnosť', '72 dB'], farba: ['Farba', 'biela / nerez'],
+    typinst: ['Typ inštalácie', 'voľne stojaci / vstavaný'], popis: ['Krátky popis pre zákazníka', ''], kody: ['Alternatívne kódy (E-Nr, PNC, 12NC, Art.No…)', ''], eprel: ['Odkaz EPREL (energetický štítok)', ''] };
+  const byId = id => items.find(i => i.id === id);
+  const num = s => { const m = String(s || '').replace(',', '.').match(/\d+(\.\d+)?/); return m ? Number(m[0]) : 0; };
+  const eur = n => n.toLocaleString('sk-SK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  const view = window.skladView;
+
+  // ---- Úprava produktu: parametre ----
+  const anchor = $('#ecancel').parentElement.id === 'edlg' ? $('#ecancel') : $('#ecancel').parentElement;
+  anchor.insertAdjacentHTML('beforebegin', `<details id="pbox" style="margin-top:.75rem"><summary><b>Parametre pre zákazníka a ďalšie kódy</b></summary>
+    <button type="button" class="sm" id="peai" style="margin:.5rem 0">Doplniť parametre cez AI</button><div id="peinfo" style="font-size:.85rem;color:var(--muted)"></div>
+    ${P.map(k => `<label>${L[k][0]}<input id="pe_${k}" placeholder="${esc(L[k][1])}"></label>`).join('')}
+    <label style="display:flex;gap:.5rem;align-items:center;font-weight:400"><input type="checkbox" id="peok" style="width:1.3rem;min-height:auto"> Údaje som overil</label></details>`);
+  let aiUsed = false;
+  const fill = id => { const i = byId(id); if (!i) return; aiUsed = /AI/.test(i.parzdroj || ''); P.forEach(k => { $('#pe_' + k).value = i[k] || ''; }); $('#peok').checked = false;
+    $('#peinfo').textContent = i.parzdroj ? 'Zdroj údajov: ' + i.parzdroj : ''; $('#pbox').open = P.some(k => i[k]); };
+  const oe = openEdit; openEdit = function (id) { oe.apply(this, arguments); fill(id); };
+  $('#peai').onclick = async () => {
+    const b = $('#peai'); b.disabled = true; $('#peinfo').textContent = 'AI hľadá údaje…';
+    try { const j = await call({ action: 'aipar', who, brand: $('#eb').value.trim(), model: $('#em').value.trim(), category: $('#ec').value.trim() }); let n = 0;
+      P.forEach(k => { if (j.par[k] && !$('#pe_' + k).value.trim()) { $('#pe_' + k).value = j.par[k]; n++; } }); aiUsed = aiUsed || n > 0; $('#pbox').open = true;
+      $('#peinfo').textContent = n ? `AI doplnila ${n} ${n === 1 ? 'pole' : n < 5 ? 'polia' : 'polí'}. Údaje over, môžu byť nepresné.` : 'AI nenašla nič spoľahlivé (alebo je všetko vyplnené).'; }
+    catch (e) { $('#peinfo').textContent = 'Chyba: ' + e.message; } finally { b.disabled = false; }
+  };
+  $('#esave').onclick = () => {
+    const d = { brand: $('#eb').value.trim(), model: $('#em').value.trim(), category: $('#ec').value.trim(), price: $('#ep').value.trim(), note: $('#en').value.trim() };
+    if (!d.brand || !d.model || !d.category) { alert('Vyplň značku, model aj druh.'); return; }
+    const par = {}; P.forEach(k => { par[k] = $('#pe_' + k).value.trim(); });
+    par.parzdroj = !P.some(k => par[k]) ? '' : (aiUsed && !$('#peok').checked) ? 'AI (overiť)' : 'ručne';
+    $('#edlg').close(); send({ action: 'edit', id: edId, ...d, par });
+  };
+  const o12 = opt; opt = function (b) { if (b && b.action === 'edit' && b.par) { const it = byId(b.id); if (it) Object.assign(it, b.par); } return o12.apply(this, arguments); };
+
+  // ---- Karta: naša cena, Heureka a parametre ----
+  const decorate = () => document.querySelectorAll('#list .card').forEach(c => {
+    if (c.dataset.x12) return; const i = byId(c.dataset.id); if (!i) return; c.dataset.x12 = '1';
+    const head = c.querySelector('.head'); head.querySelectorAll('.meta').forEach(m => { if (/^(Heureka:|cca )/.test(m.textContent)) m.remove(); });   // nahradené riadkom nižšie
+    const p = Number(i.amcena) || num(i.cena), h = ceny[i.id]; let a = '';
+    if (p) a += `Naša cena <b>${eur(p)}</b>`;
+    if (h) { const d = Number(h.med) ? p / Number(h.med) - 1 : null, old = Date.now() - new Date(h.at) > 30 * 864e5;
+      a += `${a ? ' · ' : ''}Heureka ${eur(Number(h.min))} – ${eur(Number(h.max))} (medián ${eur(Number(h.med))})` + (d !== null && p ? ` · <span class="${d > 0.005 ? 'zero' : 'pos'}">${d > 0 ? '+' : ''}${(d * 100).toFixed(0)} % oproti mediánu</span>` : '') + (old ? ' · <span class="zero">stará cena</span>' : ''); }
+    const par = [i.kapacita, i.energ && 'trieda ' + i.energ, i.rozmery && i.rozmery + ' cm', i.hlucnost, i.farba, i.typinst].filter(Boolean).join(' · ');
+    head.insertAdjacentHTML('beforeend', (a ? `<div class="meta">${a}</div>` : '') + (par ? `<div class="meta">${esc(par)}${/AI/.test(i.parzdroj || '') ? ' <span class="zero">(AI, over)</span>' : ''}</div>` : ''));
+  });
+  new MutationObserver(decorate).observe($('#list'), { childList: true }); decorate();
+
+  // ---- Filtre podľa parametrov (po výbere druhu) ----
+  $('#flts2').insertAdjacentHTML('afterend', '<div class="chips" id="flts3" hidden></div>');
+  const fsel = { kap: '', en: '', farba: '', typ: '' };
+  const pred = () => (fsel.kap || fsel.en || fsel.farba || fsel.typ) ? i => (!fsel.kap || num(i.kapacita) === Number(fsel.kap)) && (!fsel.en || String(i.energ || '').trim().toUpperCase() === fsel.en) &&
+    (!fsel.farba || norm(i.farba).trim() === fsel.farba) && (!fsel.typ || norm(i.typinst).trim() === fsel.typ) : null;
+  const paintF = () => {
+    const base = items.filter(i => Number(i.archiv) !== 1 && (!cat || i.kategoria === cat)), o = { kap: new Map(), en: new Map(), farba: new Map(), typ: new Map() };
+    base.forEach(i => { const n = num(i.kapacita); if (n && !o.kap.has(n)) o.kap.set(n, String(i.kapacita).trim()); const e = String(i.energ || '').trim().toUpperCase(); if (e) o.en.set(e, e);
+      if (i.farba) o.farba.set(norm(i.farba).trim(), String(i.farba).trim()); if (i.typinst) o.typ.set(norm(i.typinst).trim(), String(i.typinst).trim()); });
+    const any = cat && Object.values(o).some(m => m.size); $('#flts3').hidden = !any; if (!any) return;
+    const sel = (k, t, m, cmp) => m.size ? `<select data-fp="${k}"><option value="">${t}: všetko</option>${[...m].sort(cmp).map(([v, l]) => `<option value="${esc(v)}" ${String(fsel[k]) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : '';
+    $('#flts3').innerHTML = sel('kap', 'Kapacita', o.kap, (a, b) => a[0] - b[0]) + sel('en', 'Energ. trieda', o.en, (a, b) => a[0].localeCompare(b[0])) + sel('farba', 'Farba', o.farba, (a, b) => a[1].localeCompare(b[1], 'sk')) + sel('typ', 'Inštalácia', o.typ, (a, b) => a[1].localeCompare(b[1], 'sk'));
+  };
+  new MutationObserver(() => { clearTimeout(window.__p12); window.__p12 = setTimeout(paintF, 120); }).observe($('#list'), { childList: true }); paintF();
+  document.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.fp; if (!k) return; fsel[k] = e.target.value; view.pred2 = pred(); window.skladRerender(); });
+  document.addEventListener('click', e => { if (e.target.closest('[data-cat]')) { Object.keys(fsel).forEach(k => { fsel[k] = ''; }); view.pred2 = null; } }, true);   // nový druh = nové filtre
 })();
