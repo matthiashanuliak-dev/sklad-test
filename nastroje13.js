@@ -1,0 +1,85 @@
+/* Sklad – dávka 13: diktovanie kódov, vyradenie produktu, Pomocník. Načítať po nastroje-all.js. */
+(() => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const plain = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const W = { nula:'0', jeden:'1', jedna:'1', jedno:'1', dva:'2', dve:'2', tri:'3', styri:'4', pat:'5', sest:'6', sedem:'7', osem:'8', devat:'9',
+    be:'B', ce:'C', de:'D', ef:'F', ge:'G', ha:'H', jot:'J', je:'J', ka:'K', el:'L', em:'M', en:'N', pe:'P', kve:'Q', er:'R', es:'S', te:'T', ve:'V', iks:'X', ypsilon:'Y', zet:'Z',
+    pomlcka:'-', lomka:'/', bodka:'.', plus:'+', medzera:' ',
+    adam:'A', bozena:'B', cyril:'C', david:'D', emil:'E', frantisek:'F', gustav:'G', helena:'H', ivan:'I', jozef:'J', karol:'K', ladislav:'L', maria:'M', norbert:'N', oto:'O', otto:'O', peter:'P', quido:'Q', rudolf:'R', stefan:'S', tomas:'T', urban:'U', vaclav:'V', walter:'W', xaver:'X', zuzana:'Z', zofia:'Z' };
+  const toCode = t => String(t).trim().replace(/[.,!?]+$/, '').split(/\s+/).map(x => W[plain(x)] ?? plain(x).toUpperCase()).join('');
+  const eanOk = s => { if (!/^(\d{8}|\d{12}|\d{13})$/.test(s)) return false; const d = [...s].map(Number), c = d.pop(); return (10 - d.reverse().reduce((a, x, i) => a + x * (i % 2 ? 1 : 3), 0) % 10) % 10 === c; };
+
+  // ---- diktovanie ----
+  let active = null;   // druhý klik = koniec diktovania
+  function listen(input, mode, btn) {
+    if (active) { active.stop(); return; }
+    const r = active = new SR(); r.lang = 'sk-SK'; r.continuous = mode !== 'text'; r.interimResults = false;
+    let heard = '';
+    r.onresult = e => {
+      heard = [...e.results].map(x => x[0].transcript.trim()).join(' ');
+      input.value = mode === 'text' ? heard.replace(/[.,!?]+$/, '') : mode === 'ean' ? toCode(heard).replace(/\D/g, '') : toCode(heard);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    r.onerror = e => { if (e.error === 'not-allowed') alert('Povoľ mikrofón pre túto stránku.'); };
+    r.onend = () => { active = null; btn.textContent = '🎤 Diktovať'; if (mode === 'ean' && heard && !eanOk(input.value)) alert(`Počul som „${heard}“ – to nie je platný EAN. Skús znova.`); };
+    btn.textContent = mode === 'text' ? 'Počúvam…' : '■ Hotovo'; r.start();
+  }
+  const mic = (input, mode) => {
+    if (!SR || !input || input.dataset.mic) return; input.dataset.mic = '1';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sm'; b.textContent = '🎤 Diktovať';
+    b.onclick = e => { e.preventDefault(); listen(input, mode, b); };
+    input.insertAdjacentElement('afterend', b);
+  };
+  $('#fm').closest('label').insertAdjacentHTML('afterend', '<label>EAN (čiarový kód)<input id="fe" inputmode="numeric"></label>');
+  $('#save').addEventListener('click', () => { const v = $('#fe').value.trim(); if (v) curEan = v; }, true);
+  $('#dlg').addEventListener('close', () => { $('#fe').value = ''; });
+  [['#q','code'], ['#fb','text'], ['#fm','code'], ['#fe','ean'], ['#fc','text'], ['#eb','text'], ['#em','code']].forEach(([s, m]) => mic($(s), m));
+  if ($('#iv')) new MutationObserver(() => mic($('#ivq'), 'code')).observe($('#iv'), { childList: true });
+
+  // ---- vyradenie (nič sa nemaže: značka v poznámke) ----
+  const TAG = '[VYRADENÉ]', isOut = i => String(i.poznamka || '').includes(TAG);
+  let gone = [];
+  const g = got; got = function (j) { gone = (j.products || []).filter(isOut); j.products = (j.products || []).filter(i => !isOut(i)); return g.call(this, j); };
+  const o = opt; opt = function (b) {
+    const r = o.apply(this, arguments);
+    const it = items.find(i => i.id === b.id); if (it && isOut(it)) { items = items.filter(i => i !== it); gone.push(it); render(); }
+    return r;
+  };
+  const edit = (i, note) => send({ action: 'edit', id: i.id, brand: i.znacka, model: i.model, category: i.kategoria, price: i.cena, note });
+  const restore = i => { gone = gone.filter(x => x !== i); return edit(i, String(i.poznamka).replace(TAG, '').trim()); };
+  const s = send; send = function (b) {   // pridanie už vyradeného modelu ho najprv obnoví
+    if (b.action === 'add') { const i = gone.find(x => ak(x.znacka + x.model) === ak(b.brand + b.model)); if (i) restore(i); }
+    return s.apply(this, arguments);
+  };
+  const decorate = () => document.querySelectorAll('#list .card').forEach(c => {
+    if (c.dataset.x13) return; c.dataset.x13 = '1';
+    c.querySelector('.foot').insertAdjacentHTML('beforeend', '<button class="sm" data-z="out">Vyradiť</button>');
+  });
+  new MutationObserver(decorate).observe($('#list'), { childList: true }); decorate();
+
+  // ---- Pomocník: postupy pre zamestnancov (doplň do zoznamu) ----
+  const HELP = [
+    ['Ako diktovať kód?', 'Stlač Diktovať, hovor po jednom znaku (písmená menami: Adam, Božena, Cyril…, čísla po číslici) a stlač Hotovo.'],
+    ['Ako nájdem produkt?', 'Napíš alebo nadiktuj model, značku alebo EAN do hľadania.'],
+    ['Prišiel nový tovar', 'Pridať produkt → naskenuj kód alebo odfoť štítok → vyber miesto → ulož.'],
+    ['Nesedí počet kusov', 'Ťukni na číslo pri mieste a zadaj správny počet.'],
+    ['Nesiem tovar zo skladu na predajňu', 'Na karte produktu: Presunúť → odkiaľ, kam, počet.'],
+    ['Zákazník si chce tovar odložiť', 'Na karte produktu: Rezervácia → meno, telefón, dátum.'],
+    ['Produkt už nepredávame', 'Na karte: Vyradiť. Vrátiť sa dá tu v Pomocníkovi, úplne dole.']
+  ];
+  document.body.insertAdjacentHTML('beforeend', '<dialog id="hp"></dialog>');
+  const openHelp = () => {
+    $('#hp').innerHTML = `<h2 style="margin:0">Pomocník</h2>${HELP.map(([q, a]) => `<details><summary><b>${esc(q)}</b></summary><p>${esc(a)}</p></details>`).join('')}
+      <details><summary><b>Vyradené produkty (${gone.length})</b></summary>${gone.map(i => `<p>${esc(i.znacka)} ${esc(i.model)} <button class="sm" data-z="back" data-id="${esc(i.id)}">Vrátiť</button></p>`).join('')}</details>
+      <div class="row"><button data-z="close">Zavrieť</button></div>`;
+    if (!$('#hp').open) $('#hp').showModal();
+  };
+  $('#add').insertAdjacentHTML('afterend', '<button data-z="help">Pomocník</button>');
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-z]'); if (!b) return; const a = b.dataset.z;
+    if (a === 'help') openHelp();
+    else if (a === 'close') $('#hp').close();
+    else if (a === 'back') { const i = gone.find(x => x.id === b.dataset.id); if (i) restore(i); $('#hp').close(); }
+    else if (a === 'out') { const i = items.find(x => x.id === b.closest('.card').dataset.id); if (i && confirm(`Vyradiť ${i.znacka} ${i.model}?`)) edit(i, `${i.poznamka || ''} ${TAG}`.trim()); }
+  });
+})();
