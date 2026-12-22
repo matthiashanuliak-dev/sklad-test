@@ -10,30 +10,46 @@
   const eanOk = s => { if (!/^(\d{8}|\d{12}|\d{13})$/.test(s)) return false; const d = [...s].map(Number), c = d.pop(); return (10 - d.reverse().reduce((a, x, i) => a + x * (i % 2 ? 1 : 3), 0) % 10) % 10 === c; };
 
   // ---- diktovanie ----
+  // hľadanie: skúsi slová (značka/produkt), potom zmes (značka + hláskovaný kód), potom čistý kód/EAN
+  const smart = (t, list, retry) => {
+    const raw = t.replace(/[.,!?]+$/, '').trim(), words = raw.split(/\s+/), isW = x => W[plain(x)] !== undefined || /\d/.test(x);
+    const mixed = words.reduce((a, x, i) => a + (i && !(isW(x) && isW(words[i - 1])) ? ' ' : '') + (isW(x) ? toCode(x) : x), '');
+    const code = toCode(raw);
+    if (/^\d{8,14}$/.test(code)) return code;
+    const hay = list.map(i => plain(`${i.znacka} ${i.model} ${i.kategoria} ${i.ean || ''}`));
+    const found = q => q && hay.some(h => plain(q).split(/\s+/).every(w => h.includes(w)));
+    const hit = [mixed, raw, code].find(found);
+    if (hit || retry) return hit || '';
+    const run = (code.match(/\d{3,}/g) || []).sort((a, b) => b.length - a.length).find(found);   // písmená zle počuté: hľadaj podľa čísel
+    return run || (words.every(isW) ? code : raw);
+  };
   let active = null;   // druhý klik = koniec diktovania
   function listen(input, mode, btn) {
     if (active) { active.stop(); return; }
-    const r = active = new SR(); r.lang = 'sk-SK'; r.continuous = mode !== 'text'; r.interimResults = false;
+    const r = active = new SR(); r.lang = 'sk-SK'; r.continuous = mode !== 'text'; r.interimResults = false; r.maxAlternatives = 5;
     let heard = '';
     r.onresult = e => {
       heard = [...e.results].map(x => x[0].transcript.trim()).join(' ');
-      input.value = mode === 'text' ? heard.replace(/[.,!?]+$/, '') : mode === 'ean' ? toCode(heard).replace(/\D/g, '') : toCode(heard);
+      const alts = [0, 1, 2, 3, 4].map(k => [...e.results].map(x => (x[k] || x[0]).transcript.trim()).join(' '));
+      const exact = mode === 'smart' && alts.map(a => smart(a, items, true)).find(Boolean);   // ktorý z pokusov sedí na zoznam
+      input.value = mode === 'smart' ? exact || smart(heard, items) : mode === 'text' ? heard.replace(/[.,!?]+$/, '') : mode === 'ean' ? toCode(heard).replace(/\D/g, '') : toCode(heard);
       input.dispatchEvent(new Event('input', { bubbles: true }));
     };
     r.onerror = e => { if (e.error === 'not-allowed') alert('Povoľ mikrofón pre túto stránku.'); };
-    r.onend = () => { active = null; btn.textContent = '🎤 Diktovať'; if (mode === 'ean' && heard && !eanOk(input.value)) alert(`Počul som „${heard}“ – to nie je platný EAN. Skús znova.`); };
-    btn.textContent = mode === 'text' ? 'Počúvam…' : '■ Hotovo'; r.start();
+    r.onend = () => { active = null; btn.textContent = 'Diktovať'; if (mode === 'ean' && heard && !eanOk(input.value)) alert(`Počul som „${heard}“ – to nie je platný EAN. Skús znova.`); };
+    btn.textContent = mode === 'text' ? 'Počúvam…' : 'Hotovo'; r.start();
   }
   const mic = (input, mode) => {
     if (!SR || !input || input.dataset.mic) return; input.dataset.mic = '1';
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'sm'; b.textContent = '🎤 Diktovať';
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Diktovať';
     b.onclick = e => { e.preventDefault(); listen(input, mode, b); };
     input.insertAdjacentElement('afterend', b);
   };
   $('#fm').closest('label').insertAdjacentHTML('afterend', '<label>EAN (čiarový kód)<input id="fe" inputmode="numeric"></label>');
   $('#save').addEventListener('click', () => { const v = $('#fe').value.trim(); if (v) curEan = v; }, true);
   $('#dlg').addEventListener('close', () => { $('#fe').value = ''; });
-  [['#q','code'], ['#fb','text'], ['#fm','code'], ['#fe','ean'], ['#fc','text'], ['#eb','text'], ['#em','code']].forEach(([s, m]) => mic($(s), m));
+  $('#mic')?.remove();   // starý „Hlas“: ostáva len jedno tlačidlo
+  [['#q','smart'], ['#fb','text'], ['#fm','code'], ['#fe','ean'], ['#fc','text'], ['#eb','text'], ['#em','code']].forEach(([s, m]) => mic($(s), m));
   if ($('#iv')) new MutationObserver(() => mic($('#ivq'), 'code')).observe($('#iv'), { childList: true });
 
   // ---- vyradenie (nič sa nemaže: značka v poznámke) ----
@@ -59,7 +75,7 @@
 
   // ---- Pomocník: postupy pre zamestnancov (doplň do zoznamu) ----
   const HELP = [
-    ['Ako diktovať kód?', 'Stlač Diktovať, hovor po jednom znaku (písmená menami: Adam, Božena, Cyril…, čísla po číslici) a stlač Hotovo.'],
+    ['Ako diktovať kód?', 'Stlač Diktovať a povedz značku alebo produkt. Kód hovor po jednom znaku, čísla po číslici. Ak appka zle počuje písmená, nájde produkt podľa čísel a stlač Hotovo.'],
     ['Ako nájdem produkt?', 'Napíš alebo nadiktuj model, značku alebo EAN do hľadania.'],
     ['Prišiel nový tovar', 'Pridať produkt → naskenuj kód alebo odfoť štítok → vyber miesto → ulož.'],
     ['Nesedí počet kusov', 'Ťukni na číslo pri mieste a zadaj správny počet.'],
