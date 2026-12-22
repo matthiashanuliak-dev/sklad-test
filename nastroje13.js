@@ -31,22 +31,20 @@
     const run = (code.match(/\d{3,}/g) || []).sort((a, b) => b.length - a.length).find(found);   // písmená zle počuté: hľadaj podľa čísel
     return run || (words.every(isW) ? code : raw);
   };
-  let active = null;   // druhý klik = koniec diktovania
+  let active = null;   // druhé ťuknutie počúvanie zruší
   function listen(input, mode, btn) {
     if (active) { active.stop(); return; }
-    const r = active = new SR(); r.lang = 'sk-SK'; r.continuous = mode !== 'text'; r.interimResults = false; r.maxAlternatives = 5;
-    let heard = '', tm; const quiet = ms => { clearTimeout(tm); tm = setTimeout(() => r.stop(), ms); };   // ticho = koniec
+    const r = active = new SR(); r.lang = 'sk-SK'; r.interimResults = false; r.maxAlternatives = 5;   // počúva a samo skončí
     r.onresult = e => {
-      heard = [...e.results].map(x => x[0].transcript.trim()).join(' ');
-      const alts = [0, 1, 2, 3, 4].map(k => [...e.results].map(x => (x[k] || x[0]).transcript.trim()).join(' '));
-      const exact = mode === 'smart' && alts.map(a => smart(a, items, true)).find(Boolean);   // ktorý z pokusov sedí na zoznam
-      input.value = mode === 'smart' ? exact || smart(heard, items) : mode === 'text' ? heard.replace(/[.,!?]+$/, '') : mode === 'ean' ? toCode(heard).replace(/\D/g, '') : toCode(heard);
+      const alts = [...e.results[0]].map(x => x.transcript.trim()), heard = alts[0] || '';
+      if (mode === 'smart') input.value = alts.map(a => smart(a, items, true)).find(Boolean) || smart(heard, items);
+      else if (mode === 'text') input.value = heard.replace(/[.,!?]+$/, '');
+      else { input.value = toCode(heard); if (mode === 'ean') { input.value = input.value.replace(/\D/g, ''); if (!eanOk(input.value)) alert(`Počul som „${heard}“ – to nie je platný EAN. Skús znova.`); } }
       input.dispatchEvent(new Event('input', { bubbles: true }));
-      quiet(mode === 'smart' && !heard.split(/\s+/).some(x => W[plain(x)] !== undefined || /\d/.test(x)) ? 2500 : 6000);   // názov = krátke ticho, kód = dlhšie
     };
     r.onerror = e => { if (e.error === 'not-allowed') alert('Povoľ mikrofón pre túto stránku.'); };
-    r.onend = () => { clearTimeout(tm); active = null; btn.textContent = 'Diktovať'; if (mode === 'ean' && heard && !eanOk(input.value)) alert(`Počul som „${heard}“ – to nie je platný EAN. Skús znova.`); };
-    btn.textContent = mode === 'text' ? 'Počúvam…' : 'Hotovo'; r.start(); quiet(6000);
+    r.onend = () => { active = null; btn.textContent = 'Diktovať'; };
+    btn.textContent = 'Počúvam…'; r.start();
   }
   const mic = (input, mode) => {
     if (!SR || !input || input.dataset.mic) return; input.dataset.mic = '1';
@@ -89,6 +87,36 @@
   document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.closest('.mn') && document.body.classList.contains('menu-open')) setTimeout(() => menu(false), 0); });
   document.querySelectorAll('#list .card').forEach(compact);
 
+  // ---- marža: predvolene z predajnej ceny (Amadeus), predvyplnená súčasná marža ----
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-p=margin]'); if (!b || !$('#mt')) return;
+    const it = items.find(i => i.id === b.closest('.card')?.dataset.id), am = it && window.skladAm ? window.skladAm(it) : { cost: 0, sell: 0 };
+    $('#mt').value = 'm'; $('#mt').dispatchEvent(new Event('change', { bubbles: true }));
+    const dph = (Number(String($('#mv').value).replace(',', '.')) || 23) / 100, net = am.sell / (1 + dph);
+    if (am.cost > 0 && net > 0) {
+      $('#mp').value = (((net - am.cost) / net) * 100).toFixed(1).replace('.', ','); $('#mp').dispatchEvent(new Event('input', { bubbles: true }));
+      if (!$('#mpn')) $('#mp').insertAdjacentHTML('afterend', '<div id="mpn" class="src">Predvyplnené: súčasná marža z predajnej ceny v Amadeuse.</div>');
+    }
+  });
+
+  // ---- oprava značiek (jednorazový nástroj; vyžaduje Doplnok.gs v Apps Scripte) ----
+  document.body.insertAdjacentHTML('beforeend', '<dialog id="bd"></dialog>');
+  $('#acct').insertAdjacentHTML('beforeend', '<button data-bz="open">Opraviť značky</button>');
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-bz]'); if (!b) return; const a = b.dataset.bz, d = $('#bd');
+    if (a === 'close') { d.close(); return; }
+    d.innerHTML = '<p>Počítam…</p>'; if (!d.open) d.showModal();
+    try {
+      const j = await call({ action: 'brands', apply: a === 'apply' }), n = j.caseRows + j.moveCount;
+      d.innerHTML = `<h2 style="margin:0">Oprava značiek</h2>${j.applied ? '<p class="pos"><b>Uložené.</b> Zoznam sa obnovuje.</p>' : ''}
+        <p><b>Veľkosť písmen:</b> ${j.caseRows} produktov v ${j.caseGroups} značkách${j.caseTop.length ? '<br><small>' + j.caseTop.map(([k, c]) => esc(k) + ' (' + c + ')').join(', ') + '</small>' : ''}</p>
+        <p><b>Zlá značka:</b> ${j.moveCount} produktov</p>
+        <div class="list" style="max-height:35vh;overflow:auto;font-size:.85rem">${j.moves.map(m => `<div>${esc(m[0])} | ${esc(m[1])} → <b>${esc(m[2])} | ${esc(m[3])}</b></div>`).join('')}</div>
+        <div class="row"><button data-bz="close">Zavrieť</button>${!j.applied && n ? '<button class="main" data-bz="apply">Uplatniť (' + n + ')</button>' : ''}</div>`;
+      if (j.applied) load();
+    } catch (err) { d.innerHTML = `<p class="zero">Chyba: ${esc(err.message)}</p><p>Treba nahrať Doplnok.gs a nové nasadenie.</p><div class="row"><button data-bz="close">Zavrieť</button></div>`; }
+  });
+
   // ---- vyradenie (nič sa nemaže: značka v poznámke) ----
   const TAG = '[VYRADENÉ]', isOut = i => String(i.poznamka || '').includes(TAG);
   let gone = [];
@@ -112,7 +140,7 @@
 
   // ---- Pomocník: postupy pre zamestnancov (doplň do zoznamu) ----
   const HELP = [
-    ['Ako diktovať kód?', 'Stlač Diktovať a povedz značku alebo produkt. Kód hovor po jednom znaku, čísla po číslici. Ak appka zle počuje písmená, nájde produkt podľa čísel a stlač Hotovo.'],
+    ['Ako diktovať kód?', 'Stlač Diktovať a povedz značku, produkt alebo kód (po jednom znaku). Skončí samo. Ak zle počuje písmená, nájde produkt podľa čísel.'],
     ['Ako nájdem produkt?', 'Napíš alebo nadiktuj model, značku alebo EAN do hľadania.'],
     ['Prišiel nový tovar', 'Pridať produkt → naskenuj kód alebo odfoť štítok → vyber miesto → ulož.'],
     ['Nesedí počet kusov', 'Ťukni na číslo pri mieste a zadaj správny počet.'],
@@ -137,46 +165,4 @@
     else if (a === 'back') { const i = gone.find(x => x.id === b.dataset.id); if (i) restore(i); $('#hp').close(); }
     else if (a === 'out') { const i = items.find(x => x.id === b.closest('.card').dataset.id); if (i && confirm(`Vyradiť ${i.znacka} ${i.model}?`)) edit(i, `${i.poznamka || ''} ${TAG}`.trim()); }
   });
-})();
-(() => {
-  if (typeof Html5Qrcode === 'undefined') return;
-  const gs1 = t => { const m = String(t).match(/01(\d{14})/); return m ? m[1].replace(/^0(?=\d{13}$)/, '') : t; };
-  const findAll = t => {
-    const c = gs1(t), dg = String(c).replace(/\D/g, ''), k = ak(c);
-    return items.find(i => (dg.length >= 8 && (String(i.ean) === dg || String(i.amcislo) === dg)) || ak(i.model) === k || ak(i.amcislo) === k ||
-      (k.length >= 5 && [i.kody, i.poznamka].some(v => v && ak(v).includes(k))));
-  };
-  const S = Html5Qrcode.prototype.start;
-  Html5Qrcode.prototype.start = async function (cam, cfg, ok, err) {
-    const r = await S.call(this, cam, cfg, t => { const h = findAll(t); return ok(h ? (h.ean || h.model) : gs1(t)); }, err);
-    try {
-      const tf = this.getRunningTrackCameraCapabilities().torchFeature(), box = document.querySelector('dialog[open]');
-      if (tf?.isSupported() && box) {
-        box.querySelector('.xtorch')?.remove();
-        let on = false; const b = document.createElement('button');
-        b.type = 'button'; b.className = 'sm xtorch'; b.textContent = 'Blesk';
-        b.onclick = () => { on = !on; tf.apply(on); b.classList.toggle('on', on); };
-        box.append(b);
-      }
-    } catch (e) {}
-    return r;
-  };
-  new MutationObserver(() => {
-    const tip = $('#tips .tip'); if (!tip || $('#xkq')) return;
-    const m = tip.textContent.match(/^Neznámy kód (.+?)\./); if (!m) return;
-    const code = gs1(m[1].trim());
-    tip.insertAdjacentHTML('beforeend', '<div style="margin-top:.5rem"><input id="xkq" placeholder="Alebo priradiť k produktu (hľadaj model)…"><div id="xkl"></div></div>');
-    $('#xkq').oninput = () => {
-      const tk = norm($('#xkq').value).split(/\s+/).filter(Boolean);
-      $('#xkl').innerHTML = tk.length ? items.filter(i => Number(i.archiv) !== 1 && tk.every(w => norm(`${i.znacka} ${i.model}`).includes(w))).slice(0, 5)
-        .map(i => `<button type="button" class="sm" data-xk="${esc(i.id)}" style="margin:.25rem .25rem 0 0">+1 ${esc(i.znacka)} ${esc(i.model)}</button>`).join('') : '';
-    };
-    $('#xkl').onclick = e => {
-      const it = items.find(x => x.id === e.target.dataset?.xk); if (!it) return;
-      send({ action: 'edit', id: it.id, brand: it.znacka, model: it.model, category: it.kategoria, price: it.cena, note: it.poznamka, par: { kody: [it.kody, code].filter(Boolean).join(', ') } });
-      send({ action: 'adjust', id: it.id, loc: $('#fl').value, delta: 1 });
-      $('#dlg').close();
-      if (window.skladToast) window.skladToast(`Kód ${esc(code)} priradený k ${esc(it.znacka)} ${esc(it.model)} (+1)`);
-    };
-  }).observe($('#tips'), { childList: true });
 })();
