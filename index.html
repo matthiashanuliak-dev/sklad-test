@@ -2,6 +2,10 @@
 <html lang="sk"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sklad</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f1e1d">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
 :root{--bg:#070b1d;--ink:#f1f4ff;--muted:#a9b3d6;--glass:rgba(255,255,255,.05);--edge:rgba(255,255,255,.13);--yellow:#fbf000;--blue-hi:#6f93ff;--red:#ff7a66;--ok:#9ff0b0;font-size:18px}
@@ -443,6 +447,6 @@ window.addEventListener('online', flush);
 setLogo(localStorage.getItem('logo') || 'neon');
 start();
 </script>
-<script src="nastroje-all.js"></script>
-<script src="nastroje13.js"></script>
+<script src="nastroje-all.js?v=3"></script>
+<script src="nastroje13.js?v=6"></script>
 </body></html>
