@@ -61,6 +61,34 @@
   [['#q','smart'], ['#fb','text'], ['#fm','code'], ['#fe','ean'], ['#fc','text'], ['#eb','text'], ['#em','code']].forEach(([s, m]) => mic($(s), m));
   if ($('#iv')) new MutationObserver(() => mic($('#ivq'), 'code')).observe($('#iv'), { childList: true });
 
+
+  // ---- telefón (do 700 px): menu v hlavičke a kompaktná karta ----
+  /*C*/const phone = matchMedia('(max-width:700px)').matches;
+  const compact = c => {
+    const f = c.querySelector('.foot'); if (!phone || !f || c.dataset.x14) return; c.dataset.x14 = '1';
+    c.querySelectorAll('.loc2').forEach(r => { const l = r.querySelector('.step[data-l]')?.dataset.l; if (['male', 'vstavane', 'rury'].includes(l) && r.querySelector('.n')?.textContent.trim() === '0') r.classList.add('zr'); });
+    const rest = [...f.children].filter(b => !b.matches('[data-p=move],[data-a=edit]')); if (!rest.length) return;
+    const m = document.createElement('div'); m.className = 'more'; m.hidden = true;
+    if (c.querySelector('.zr')) m.insertAdjacentHTML('beforeend', '<button class="sm" data-z="locs">Všetky miesta</button>');
+    rest.forEach(x => m.append(x)); f.insertAdjacentHTML('beforeend', '<button class="sm" data-z="more">Viac ▾</button>'); f.append(m);
+  };/*E*/
+  document.head.insertAdjacentHTML('beforeend', `<style>.more[hidden]{display:none!important}.more{display:flex;flex-wrap:wrap;gap:.5rem;width:100%}#mnu{display:none}
+  @media (max-width:700px){
+    #mnu{display:inline-flex;align-items:center;justify-content:center;order:5;flex:0 0 auto}
+    .bar>*{order:6}header .logo{order:1;height:2.2rem}#q{order:2}#q+button{order:3}#add{order:4}.bar>.mn{order:10}
+    body:not(.menu-open) .mn{display:none!important}body.menu-open header{position:static}
+    header{padding:.4rem .5rem}.bar{gap:.4rem}.bar>button,.bar>input{min-height:2.6rem;font-size:.95rem}
+    #sum div{padding:.35rem .6rem}#sum b{font-size:1.1rem}
+    .loc,.loc2{padding:.2rem .75rem!important}.step{width:2.6rem;min-height:2.6rem}.n{height:2.6rem;min-width:2.8rem;font-size:1.3rem}
+    .head{padding:.6rem .75rem}.model{font-size:1.15rem}.foot{padding:.4rem .75rem .6rem}.sm{min-height:2.4rem}
+    .card:not(.all) .loc2.zr{display:none}}</style>`);
+  const bar = $('header .bar'); bar.insertAdjacentHTML('beforeend', '<button id="mnu" type="button">Menu</button>');
+  [$('#brand'), $('#sortsel'), $('#acct'), $('#tools'), bar.querySelector('[data-z=help]')].forEach(x => x && x.classList.add('mn'));
+  const menu = open => { document.body.classList.toggle('menu-open', open); $('#mnu').textContent = open ? 'Zavrieť' : 'Menu'; if (open) scrollTo(0, 0); };
+  $('#mnu').onclick = () => menu(!document.body.classList.contains('menu-open'));
+  document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.closest('.mn') && document.body.classList.contains('menu-open')) setTimeout(() => menu(false), 0); });
+  document.querySelectorAll('#list .card').forEach(compact);
+
   // ---- vyradenie (nič sa nemaže: značka v poznámke) ----
   const TAG = '[VYRADENÉ]', isOut = i => String(i.poznamka || '').includes(TAG);
   let gone = [];
@@ -78,7 +106,7 @@
   };
   const decorate = () => document.querySelectorAll('#list .card').forEach(c => {
     if (c.dataset.x13) return; c.dataset.x13 = '1';
-    c.querySelector('.foot').insertAdjacentHTML('beforeend', '<button class="sm" data-z="out">Vyradiť</button>');
+    c.querySelector('.foot').insertAdjacentHTML('beforeend', '<button class="sm" data-z="out">Vyradiť</button>'); compact(c);
   });
   new MutationObserver(decorate).observe($('#list'), { childList: true }); decorate();
 
@@ -99,10 +127,12 @@
       <div class="row"><button data-z="close">Zavrieť</button></div>`;
     if (!$('#hp').open) $('#hp').showModal();
   };
-  $('#add').insertAdjacentHTML('afterend', '<button data-z="help">Pomocník</button>');
+  $('#add').insertAdjacentHTML('afterend', '<button class="mn" data-z="help">Pomocník</button>');
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-z]'); if (!b) return; const a = b.dataset.z;
     if (a === 'help') openHelp();
+    else if (a === 'more') { const m = b.closest('.foot').querySelector('.more'); m.hidden = !m.hidden; b.textContent = m.hidden ? 'Viac ▾' : 'Menej ▴'; }
+    else if (a === 'locs') b.closest('.card').classList.toggle('all');
     else if (a === 'close') $('#hp').close();
     else if (a === 'back') { const i = gone.find(x => x.id === b.dataset.id); if (i) restore(i); $('#hp').close(); }
     else if (a === 'out') { const i = items.find(x => x.id === b.closest('.card').dataset.id); if (i && confirm(`Vyradiť ${i.znacka} ${i.model}?`)) edit(i, `${i.poznamka || ''} ${TAG}`.trim()); }
