@@ -1,5 +1,13 @@
 /* Sklad – dávka 13: diktovanie kódov, vyradenie produktu, Pomocník. Načítať po nastroje-all.js. */
 (() => {
+  // ---- dotykové zariadenia: ľahší vzhľad pre plynulé rolovanie (PC ostáva bez zmeny) ----
+  document.head.insertAdjacentHTML('beforeend', `<style>@media (hover:none) and (pointer:coarse){
+    *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+    body::before{display:none!important}body{background-attachment:scroll!important}
+    body.scrolled header,body.light.scrolled header{background:var(--bg)!important}
+    .card{opacity:1!important;animation:none!important;transition:none!important;box-shadow:none!important}.card::after{display:none!important}
+    button,input,select{box-shadow:none!important}
+  }</style>`);
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const plain = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const W = { nula:'0', jeden:'1', jedna:'1', jedno:'1', dva:'2', dve:'2', tri:'3', styri:'4', pat:'5', sest:'6', sedem:'7', osem:'8', devat:'9',
