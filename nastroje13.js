@@ -138,3 +138,45 @@
     else if (a === 'out') { const i = items.find(x => x.id === b.closest('.card').dataset.id); if (i && confirm(`Vyradiť ${i.znacka} ${i.model}?`)) edit(i, `${i.poznamka || ''} ${TAG}`.trim()); }
   });
 })();
+(() => {
+  if (typeof Html5Qrcode === 'undefined') return;
+  const gs1 = t => { const m = String(t).match(/01(\d{14})/); return m ? m[1].replace(/^0(?=\d{13}$)/, '') : t; };
+  const findAll = t => {
+    const c = gs1(t), dg = String(c).replace(/\D/g, ''), k = ak(c);
+    return items.find(i => (dg.length >= 8 && (String(i.ean) === dg || String(i.amcislo) === dg)) || ak(i.model) === k || ak(i.amcislo) === k ||
+      (k.length >= 5 && [i.kody, i.poznamka].some(v => v && ak(v).includes(k))));
+  };
+  const S = Html5Qrcode.prototype.start;
+  Html5Qrcode.prototype.start = async function (cam, cfg, ok, err) {
+    const r = await S.call(this, cam, cfg, t => { const h = findAll(t); return ok(h ? (h.ean || h.model) : gs1(t)); }, err);
+    try {
+      const tf = this.getRunningTrackCameraCapabilities().torchFeature(), box = document.querySelector('dialog[open]');
+      if (tf?.isSupported() && box) {
+        box.querySelector('.xtorch')?.remove();
+        let on = false; const b = document.createElement('button');
+        b.type = 'button'; b.className = 'sm xtorch'; b.textContent = 'Blesk';
+        b.onclick = () => { on = !on; tf.apply(on); b.classList.toggle('on', on); };
+        box.append(b);
+      }
+    } catch (e) {}
+    return r;
+  };
+  new MutationObserver(() => {
+    const tip = $('#tips .tip'); if (!tip || $('#xkq')) return;
+    const m = tip.textContent.match(/^Neznámy kód (.+?)\./); if (!m) return;
+    const code = gs1(m[1].trim());
+    tip.insertAdjacentHTML('beforeend', '<div style="margin-top:.5rem"><input id="xkq" placeholder="Alebo priradiť k produktu (hľadaj model)…"><div id="xkl"></div></div>');
+    $('#xkq').oninput = () => {
+      const tk = norm($('#xkq').value).split(/\s+/).filter(Boolean);
+      $('#xkl').innerHTML = tk.length ? items.filter(i => Number(i.archiv) !== 1 && tk.every(w => norm(`${i.znacka} ${i.model}`).includes(w))).slice(0, 5)
+        .map(i => `<button type="button" class="sm" data-xk="${esc(i.id)}" style="margin:.25rem .25rem 0 0">+1 ${esc(i.znacka)} ${esc(i.model)}</button>`).join('') : '';
+    };
+    $('#xkl').onclick = e => {
+      const it = items.find(x => x.id === e.target.dataset?.xk); if (!it) return;
+      send({ action: 'edit', id: it.id, brand: it.znacka, model: it.model, category: it.kategoria, price: it.cena, note: it.poznamka, par: { kody: [it.kody, code].filter(Boolean).join(', ') } });
+      send({ action: 'adjust', id: it.id, loc: $('#fl').value, delta: 1 });
+      $('#dlg').close();
+      if (window.skladToast) window.skladToast(`Kód ${esc(code)} priradený k ${esc(it.znacka)} ${esc(it.model)} (+1)`);
+    };
+  }).observe($('#tips'), { childList: true });
+})();
