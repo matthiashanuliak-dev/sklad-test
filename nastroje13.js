@@ -27,17 +27,18 @@
   function listen(input, mode, btn) {
     if (active) { active.stop(); return; }
     const r = active = new SR(); r.lang = 'sk-SK'; r.continuous = mode !== 'text'; r.interimResults = false; r.maxAlternatives = 5;
-    let heard = '';
+    let heard = '', tm; const quiet = ms => { clearTimeout(tm); tm = setTimeout(() => r.stop(), ms); };   // ticho = koniec
     r.onresult = e => {
       heard = [...e.results].map(x => x[0].transcript.trim()).join(' ');
       const alts = [0, 1, 2, 3, 4].map(k => [...e.results].map(x => (x[k] || x[0]).transcript.trim()).join(' '));
       const exact = mode === 'smart' && alts.map(a => smart(a, items, true)).find(Boolean);   // ktorý z pokusov sedí na zoznam
       input.value = mode === 'smart' ? exact || smart(heard, items) : mode === 'text' ? heard.replace(/[.,!?]+$/, '') : mode === 'ean' ? toCode(heard).replace(/\D/g, '') : toCode(heard);
       input.dispatchEvent(new Event('input', { bubbles: true }));
+      quiet(mode === 'smart' && !heard.split(/\s+/).some(x => W[plain(x)] !== undefined || /\d/.test(x)) ? 2500 : 6000);   // názov = krátke ticho, kód = dlhšie
     };
     r.onerror = e => { if (e.error === 'not-allowed') alert('Povoľ mikrofón pre túto stránku.'); };
-    r.onend = () => { active = null; btn.textContent = 'Diktovať'; if (mode === 'ean' && heard && !eanOk(input.value)) alert(`Počul som „${heard}“ – to nie je platný EAN. Skús znova.`); };
-    btn.textContent = mode === 'text' ? 'Počúvam…' : 'Hotovo'; r.start();
+    r.onend = () => { clearTimeout(tm); active = null; btn.textContent = 'Diktovať'; if (mode === 'ean' && heard && !eanOk(input.value)) alert(`Počul som „${heard}“ – to nie je platný EAN. Skús znova.`); };
+    btn.textContent = mode === 'text' ? 'Počúvam…' : 'Hotovo'; r.start(); quiet(6000);
   }
   const mic = (input, mode) => {
     if (!SR || !input || input.dataset.mic) return; input.dataset.mic = '1';
