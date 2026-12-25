@@ -33,7 +33,7 @@ label{display:block;margin-top:.6rem;font-weight:700}label input,label select,la
 <script>
 const API='https://script.google.com/macros/s/AKfycbxciY6WbkYWYYxe1JcDRPZ_-ETGVcsb4jKx6FasD1XvRVF6VYoHX8wkm9kn26ZGKLo/exec';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let who=localStorage.getItem('who')||'',pw=sessionStorage.getItem('pw')||'',rows=[],view='fakt',TD='';
+let who=localStorage.getItem('who')||'',pw=sessionStorage.getItem('pw')||'',rows=[],view='fakt',TD='',busy=0;
 const call=async b=>{const r=await fetch(API,{method:'POST',body:JSON.stringify({pw,who,...b})}),j=await r.json();if(!j.ok)throw new Error(j.error);return j;};
 const day=d=>{if(!d)return'';const[,m,x]=d.split('-');return +x+'. '+ +m+'.';};
 const late=r=>r.rozvoz==='1'&&r.datum&&r.datum<TD&&!r.odov, free=r=>r.rozvoz==='1'&&!r.vodic&&!r.odov;
@@ -50,7 +50,7 @@ function render(){
   $('#list').innerHTML=(l.map(card).join('')||'<p class="mut">Tu nič nie je. 👍</p>')+(view==='all'?'':'<button data-v="all" style="width:100%">Ukázať všetky záznamy</button>');
 }
 function card(r){
-  const st=[['Nový',1],['Vyfakturované',!!r.fakt],['Zaplatené',r.platba==='zaplatene'],['Odovzdané',!!r.odov]];let cur=st.findIndex(s=>!s[1]);
+  const st=[['Nový',1],[r.fakt?'Vyfakturované':'Na faktúru',!!r.fakt],[r.platba==='zaplatene'?'Zaplatené':'Na zaplatenie',r.platba==='zaplatene'],[r.odov?'Odovzdané':'Na odovzdanie',!!r.odov]];let cur=st.findIndex(s=>!s[1]);
   const h=JSON.parse(r.hist||'[]');
   return `<div class="card" data-id="${esc(r.id)}"><h3>${esc(r.meno)}</h3>
   <a class="call" href="tel:${esc(r.telefon.replace(/[^\d+]/g,''))}">📞 Zavolať ${esc(r.telefon)}</a>
@@ -59,14 +59,13 @@ function card(r){
   ${r.poznamka?'<div class="mut">'+esc(r.poznamka)+'</div>':''}
   <div class="steps">${st.map((s,i)=>`<span class="${s[1]?'d':i===cur?'n':''}">${s[1]?'✔':i===cur?'●':'○'} ${s[0]}</span>`).join('')}</div>
   <div class="wait">Čaká na: ${wait(r)}</div>
-  <div class="row"><button class="${r.fakt?'on':''}" data-a="fakt">${r.fakt?'✔ ':''}Vyfakturované</button>
+  <div class="row"><button class="${r.fakt?'on':''}" data-a="fakt">${r.fakt?'✔ Vyfakturované':'Vyfakturovať'}</button>
   <select data-a="platba"><option value="nezaplatene" ${r.platba==='nezaplatene'?'selected':''}>Nezaplatené</option><option value="zaloha" ${r.platba==='zaloha'?'selected':''}>Záloha</option><option value="zaplatene" ${r.platba==='zaplatene'?'selected':''}>Zaplatené celé</option></select>
-  <button class="${r.odov?'on':''}" data-a="odov">${r.odov?'✔ ':''}Odovzdané</button></div>
+  <button class="${r.odov?'on':''}" data-a="odov">${r.odov?'✔ Odovzdané':'Odovzdať'}</button></div>
   ${r.rozvoz==='1'&&!r.odov?`<div class="row">${r.vodic?`<button data-a="uvolni">Uvoľniť (ide ${esc(r.vodic)})</button>`:'<button class="main" data-a="beriem">Beriem tento rozvoz</button>'}</div>`:''}
   <button data-a="kopiruj" style="margin-top:.5rem;width:100%">Kopírovať údaje</button>
   <details style="margin-top:.5rem"><summary class="mut">Kto čo menil</summary>${h.map(x=>`<div class="mut">${new Date(x[0]).toLocaleString('sk-SK',{dateStyle:'short',timeStyle:'short'})} · ${esc(x[1])} ${esc(x[2])}</div>`).join('')}<button data-a="zrus" style="margin-top:.5rem">Zrušiť záznam</button></details></div>`;
 }
-let busy=0;
 async function set(id,patch,msg){
   const prev=rows.map(x=>({...x}));busy++;
   rows=patch.zrusene==='1'?rows.filter(x=>x.id!==id):rows.map(x=>x.id===id?{...x,...patch,hist:JSON.stringify([...JSON.parse(x.hist||'[]'),[new Date().toISOString(),who,msg]].slice(-60))}:x);render();
