@@ -66,7 +66,13 @@ function card(r){
   <button data-a="kopiruj" style="margin-top:.5rem;width:100%">Kopírovať údaje</button>
   <details style="margin-top:.5rem"><summary class="mut">Kto čo menil</summary>${h.map(x=>`<div class="mut">${new Date(x[0]).toLocaleString('sk-SK',{dateStyle:'short',timeStyle:'short'})} · ${esc(x[1])} ${esc(x[2])}</div>`).join('')}<button data-a="zrus" style="margin-top:.5rem">Zrušiť záznam</button></details></div>`;
 }
-async function set(id,patch,msg){try{const j=await call({action:'pr_set',id,patch,msg});rows=j.rows;TD=j.today;render();}catch(e){alert(e.message);}}
+let busy=0;
+async function set(id,patch,msg){
+  const prev=rows.map(x=>({...x}));busy++;
+  rows=patch.zrusene==='1'?rows.filter(x=>x.id!==id):rows.map(x=>x.id===id?{...x,...patch,hist:JSON.stringify([...JSON.parse(x.hist||'[]'),[new Date().toISOString(),who,msg]].slice(-60))}:x);render();
+  try{const j=await call({action:'pr_set',id,patch,msg});if(--busy===0){rows=j.rows;TD=j.today;render();}}
+  catch(e){busy--;rows=prev;render();alert(e.message);}
+}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-v],[data-a]');if(!b)return;
   if(b.dataset.v){view=b.dataset.v;render();return;}
   const a=b.dataset.a,c=b.closest('.card'),r=c&&rows.find(x=>x.id===c.dataset.id);
