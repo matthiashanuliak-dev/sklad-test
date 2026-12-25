@@ -17,9 +17,8 @@
   const toCode = t => String(t).trim().replace(/[.,!?]+$/, '').split(/\s+/).map(x => W[plain(x)] ?? plain(x).toUpperCase()).join('');
   const eanOk = s => { if (!/^(\d{8}|\d{12}|\d{13})$/.test(s)) return false; const d = [...s].map(Number), c = d.pop(); return (10 - d.reverse().reduce((a, x, i) => a + x * (i % 2 ? 1 : 3), 0) % 10) % 10 === c; };
 
-  // ---- diktovanie ----
-  // hľadanie: skúsi slová (značka/produkt), potom zmes (značka + hláskovaný kód), potom čistý kód/EAN
-  const smart = (t, list, retry) => {
+  // ---- diktovanie: každé pole má svoj typ (hľadanie, značka, model, EAN, cena, telefón, dátum, poznámka) ----
+  /*D*/const smart = (t, list, retry) => {   // hľadanie: slová, potom zmes (značka + hláskovaný kód), potom čistý kód/EAN
     const raw = t.replace(/[.,!?]+$/, '').trim(), words = raw.split(/\s+/), isW = x => W[plain(x)] !== undefined || /\d/.test(x);
     const mixed = words.reduce((a, x, i) => a + (i && !(isW(x) && isW(words[i - 1])) ? ' ' : '') + (isW(x) ? toCode(x) : x), '');
     const code = toCode(raw);
@@ -31,33 +30,83 @@
     const run = (code.match(/\d{3,}/g) || []).sort((a, b) => b.length - a.length).find(found);   // písmená zle počuté: hľadaj podľa čísel
     return run || (words.every(isW) ? code : raw);
   };
-  let active = null;   // druhé ťuknutie počúvanie zruší
-  function listen(input, mode, btn) {
+  const NW = { nula: 0, jeden: 1, jedna: 1, jedno: 1, dva: 2, dve: 2, tri: 3, styri: 4, pat: 5, sest: 6, sedem: 7, osem: 8, devat: 9, desat: 10, jedenast: 11, dvanast: 12, trinast: 13, strnast: 14, patnast: 15, sestnast: 16, sedemnast: 17,
+    osemnast: 18, devatnast: 19, dvadsat: 20, tridsat: 30, styridsat: 40, patdesiat: 50, sestdesiat: 60, sedemdesiat: 70, osemdesiat: 80, devatdesiat: 90, sto: 100, dvesto: 200, tristo: 300, styristo: 400, patsto: 500, seststo: 600, sedemsto: 700, osemsto: 800, devatsto: 900, tisic: 1000 };
+  const NK = Object.keys(NW).sort((a, b) => b.length - a.length);
+  const wordNum = tok => { let t = plain(tok), v = 0; if (!t) return null; while (t) { const k = NK.find(k => t.startsWith(k)); if (!k) return null; v += NW[k]; t = t.slice(k.length); } return v; };
+  const lvl = v => v >= 100 ? 3 : v >= 20 ? 2 : v >= 10 ? 1 : 0;   // stovky, desiatky, násť, jednotky
+  const numsOf = t => {   // čísla z hovoru: „19 euro 50“ → [19, 50]; „dvadsať päť“ → [25]; „devätnásť päťdesiat“ → [19, 50]
+    const out = []; let grp = null, last = 0; const flush = () => { if (grp !== null) out.push(grp); grp = null; };
+    String(t).replace(/€/g, ' eur ').split(/\s+/).filter(Boolean).map(x => x.replace(/\.$/, '')).forEach(x => {
+      if (/^\d+([.,]\d+)?$/.test(x)) { flush(); out.push(Number(x.replace(',', '.'))); return; }
+      const v = wordNum(x); if (v === null) { flush(); return; }
+      if (v === 1000) { grp = grp && grp < 10 ? grp * 1000 : (grp || 0) + 1000; last = 3; return; }
+      if (grp !== null && last !== 1 && lvl(v) < last) grp += v; else { flush(); grp = v; }
+      last = lvl(v);
+    });
+    flush(); return out;
+  };
+  const price = t => { const n = numsOf(t); if (!n.length) return ''; const c = n.length > 1 && Number.isInteger(n[0]) && Number.isInteger(n[1]) && n[1] < 100 ? n[1] : null; return c === null ? String(n[0]) : `${n[0]}.${String(c).padStart(2, '0')}`; };
+  const phoneOf = t => String(t).toLowerCase().split(/\s+/).map(x => /^plus$/i.test(plain(x)) ? '+' : /^[+\d()-]+$/.test(x) ? x : (/^\d$/.test(W[plain(x)] || '') ? W[plain(x)] : '')).join('').replace(/[^\d+]/g, '');
+  const MON = [/januar/, /februar/, /mar/, /apri/, /maj/, /jun/, /jul/, /augus/, /septemb/, /oktob/, /novemb/, /decemb/];
+  const dateOf = t => {
+    const s = plain(t), now = new Date(), pad = n => String(n).padStart(2, '0'), iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, add = n => { const d = new Date(now); d.setDate(d.getDate() + n); return iso(d); };
+    if (/pozajtra/.test(s)) return add(2); if (/zajtra/.test(s)) return add(1); if (/\bdnes/.test(s)) return add(0);
+    if (/o dva tyzdne/.test(s)) return add(14); if (/o tyzden/.test(s)) return add(7);
+    const m = MON.findIndex(r => r.test(s)), n = numsOf(t).filter(Number.isInteger), day = n.find(x => x >= 1 && x <= 31); if (m < 0 || !day) return '';
+    const yr = n.find(x => x >= 2000); let d = new Date(yr || now.getFullYear(), m, day); if (!yr && d < new Date(now.getFullYear(), now.getMonth(), now.getDate())) d = new Date(now.getFullYear() + 1, m, day);
+    return iso(d);
+  };
+  const pickFrom = (t, vals) => { const p = plain(t).trim(); return p.length < 2 ? '' : vals.find(v => plain(v) === p) || (p.length >= 3 && vals.find(v => plain(v).startsWith(p))) || ''; };
+  const clean = t => String(t).replace(/[.,!?]+$/, '').trim();
+  const KIND = { search: { single: 1 }, brand: { single: 1 }, cat: { single: 1 }, price: { single: 1 }, int: { single: 1 }, date: { single: 1 }, text: { single: 1 }, model: { wait: 2500 }, ean: { wait: 2500 }, phone: { wait: 2000 }, note: { wait: 2500 } };
+  const conv = (type, heard, alts) => {
+    if (type === 'search') return alts.map(a => smart(a, items, true)).find(Boolean) || smart(heard, items);
+    if (type === 'brand') return pickFrom(heard, [...new Set(items.map(i => i.znacka))]) || heard.toUpperCase();
+    if (type === 'cat') return pickFrom(heard, [...new Set(items.map(i => i.kategoria))]) || heard.toLowerCase();
+    if (type === 'model') return toCode(heard);
+    if (type === 'ean') return toCode(heard).replace(/\D/g, '');
+    if (type === 'price') return price(heard);
+    if (type === 'int') return String(numsOf(heard)[0] ?? '');
+    if (type === 'phone') return phoneOf(heard);
+    if (type === 'date') return dateOf(heard);
+    return heard;   // text, note
+  };/*DE*/
+  let active = null;   // druhé ťuknutie diktovanie ukončí
+  function listen(input, type, btn) {
     if (active) { active.stop(); return; }
-    const r = active = new SR(); r.lang = 'sk-SK'; r.interimResults = false; r.maxAlternatives = 5;   // počúva a samo skončí
+    const K = KIND[type] || { single: 1 }, r = active = new SR(); r.lang = 'sk-SK'; r.interimResults = false; r.maxAlternatives = 5; r.continuous = !K.single;
+    let heard = '', got = '', tm; const quiet = ms => { clearTimeout(tm); tm = setTimeout(() => r.stop(), ms); };
     r.onresult = e => {
-      const alts = [...e.results[0]].map(x => x.transcript.trim()), heard = alts[0] || '';
-      if (mode === 'smart') input.value = alts.map(a => smart(a, items, true)).find(Boolean) || smart(heard, items);
-      else if (mode === 'text') input.value = heard.replace(/[.,!?]+$/, '');
-      else { input.value = toCode(heard); if (mode === 'ean') { input.value = input.value.replace(/\D/g, ''); if (!eanOk(input.value)) alert(`Počul som „${heard}“ – to nie je platný EAN. Skús znova.`); } }
-      input.dispatchEvent(new Event('input', { bubbles: true }));
+      const all = [...e.results], alts = [0, 1, 2, 3, 4].map(k => clean(all.map(x => (x[k] || x[0]).transcript.trim()).join(' ')));
+      heard = alts[0]; got = conv(type, heard, alts);
+      if (got) { input.value = got; input.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (K.single || (type === 'ean' && eanOk(got))) r.stop(); else quiet(K.wait);   // jedna veta = hneď koniec; kód = krátke ticho
     };
     r.onerror = e => { if (e.error === 'not-allowed') alert('Povoľ mikrofón pre túto stránku.'); };
-    r.onend = () => { active = null; btn.textContent = 'Diktovať'; };
-    btn.textContent = 'Počúvam…'; r.start();
+    r.onend = () => {
+      clearTimeout(tm); active = null; btn.textContent = 'Diktovať';
+      if (!heard) return;
+      if (type === 'ean' && !eanOk(got)) alert(`Počul som „${heard}“ – to nie je platný EAN. Skús znova.`);
+      else if (!got && type === 'date') alert(`Dátum som nerozumel: „${heard}“. Povedz napr. „27. januára“ alebo „zajtra“.`);
+      else if (!got && (type === 'price' || type === 'int')) alert(`Číslo som nerozumel: „${heard}“.`);
+    };
+    btn.textContent = K.single ? 'Počúvam…' : 'Hotovo'; r.start(); quiet(7000);
   }
-  const mic = (input, mode) => {
+  const mic = (input, type) => {
     if (!SR || !input || input.dataset.mic) return; input.dataset.mic = '1';
     const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Diktovať';
-    b.onclick = e => { e.preventDefault(); listen(input, mode, b); };
+    b.onclick = e => { e.preventDefault(); listen(input, type, b); };
     input.insertAdjacentElement('afterend', b);
   };
   $('#fm').closest('label').insertAdjacentHTML('afterend', '<label>EAN (čiarový kód)<input id="fe" inputmode="numeric"></label>');
   $('#save').addEventListener('click', () => { const v = $('#fe').value.trim(); if (v) curEan = v; }, true);
   $('#dlg').addEventListener('close', () => { $('#fe').value = ''; });
   $('#mic')?.remove();   // starý „Hlas“: ostáva len jedno tlačidlo
-  [['#q','smart'], ['#fb','text'], ['#fm','code'], ['#fe','ean'], ['#fc','text'], ['#eb','text'], ['#em','code']].forEach(([s, m]) => mic($(s), m));
-  if ($('#iv')) new MutationObserver(() => mic($('#ivq'), 'code')).observe($('#iv'), { childList: true });
+  const SPEC = [['#q', 'search'], ['#ivq', 'search'], ['#fb', 'brand'], ['#eb', 'brand'], ['#fm', 'model'], ['#em', 'model'], ['#fe', 'ean'], ['#fc', 'cat'], ['#ec', 'cat'], ['#fp', 'price'], ['#ep', 'price'], ['#mc', 'price'],
+    ['#fq', 'int'], ['#rq', 'int'], ['#nqv', 'int'], ['#en', 'note'], ['#rn', 'text'], ['#rt', 'phone'], ['#ru', 'date']];
+  const attach = () => SPEC.forEach(([s, t]) => mic($(s), t));
+  attach(); ['#nd', '#md', '#nq', '#iv'].forEach(s => $(s) && new MutationObserver(attach).observe($(s), { childList: true }));   // okná, ktoré sa kreslia až pri otvorení
 
 
   // ---- telefón (do 700 px): menu v hlavičke a kompaktná karta ----
@@ -87,17 +136,18 @@
   document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.closest('.mn') && document.body.classList.contains('menu-open')) setTimeout(() => menu(false), 0); });
   document.querySelectorAll('#list .card').forEach(compact);
 
-  // ---- marža: predvolene z predajnej ceny (Amadeus), predvyplnená súčasná marža ----
-  document.addEventListener('click', e => {
-    const b = e.target.closest('[data-p=margin]'); if (!b || !$('#mt')) return;
-    const it = items.find(i => i.id === b.closest('.card')?.dataset.id), am = it && window.skladAm ? window.skladAm(it) : { cost: 0, sell: 0 };
+  // ---- marža: predvolene z predajnej ceny (Amadeus); predvyplnená súčasná marža ----
+  let mId = '';
+  document.addEventListener('click', e => { const b = e.target.closest('[data-p=margin]'); if (b) mId = b.closest('.card')?.dataset.id || ''; }, true);
+  if ($('#md')) new MutationObserver(() => {
+    if (!$('#mt') || $('#md').dataset.m === $('#mt').outerHTML + mId) return;
+    const it = items.find(i => i.id === mId), am = it && window.skladAm ? window.skladAm(it) : { cost: 0, sell: 0 }, own = am.sell || Number(String(it?.cena || '').replace(',', '.')) || 0;
     $('#mt').value = 'm'; $('#mt').dispatchEvent(new Event('change', { bubbles: true }));
     const dph = (Number(String($('#mv').value).replace(',', '.')) || 23) / 100, net = am.sell / (1 + dph);
-    if (am.cost > 0 && net > 0) {
-      $('#mp').value = (((net - am.cost) / net) * 100).toFixed(1).replace('.', ','); $('#mp').dispatchEvent(new Event('input', { bubbles: true }));
-      if (!$('#mpn')) $('#mp').insertAdjacentHTML('afterend', '<div id="mpn" class="src">Predvyplnené: súčasná marža z predajnej ceny v Amadeuse.</div>');
-    }
-  });
+    if (am.cost > 0 && net > 0) { $('#mp').value = (((net - am.cost) / net) * 100).toFixed(1).replace('.', ','); $('#mp').dispatchEvent(new Event('input', { bubbles: true })); }
+    if (!$('#mpn')) $('#mp').insertAdjacentHTML('afterend', `<div id="mpn" class="src">${am.cost > 0 && net > 0 ? 'Predvyplnené: súčasná marža z predajnej ceny v Amadeuse.' : own ? 'Naša predajná cena: ' + own.toLocaleString('sk-SK', { minimumFractionDigits: 2 }) + ' €. Zadaj nákupnú cenu a uvidíš maržu.' : 'Produkt nemá predajnú cenu.'}</div>`);
+    $('#md').dataset.m = $('#mt').outerHTML + mId;
+  }).observe($('#md'), { childList: true });
 
   // ---- oprava značiek (jednorazový nástroj; vyžaduje Doplnok.gs v Apps Scripte) ----
   document.body.insertAdjacentHTML('beforeend', '<dialog id="bd"></dialog>');
