@@ -83,20 +83,27 @@ document.addEventListener('change',e=>{if(e.target.dataset.a!=='platba')return;c
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition,F=['meno','telefon','polozky','suma','platba','adresa','datum','cas','poznamka'];
 function openNew(){F.forEach(k=>$('#f_'+k).value=k==='platba'?'nezaplatene':'');$('#f_rozvoz').checked=false;$('#rz').hidden=true;$('#nt').value='';$('#nd').showModal();}
 $('#f_rozvoz').onchange=()=>{$('#rz').hidden=!$('#f_rozvoz').checked;};
-let rec=null;
-$('#mic').onclick=()=>{if(!SR)return alert('Diktovanie funguje v Chrome na telefóne. Vyplň polia ručne.');if(rec){rec.stop();return;}
-  const r=rec=new SR();r.lang='sk-SK';r.continuous=true;r.interimResults=false;let tm;const q=ms=>{clearTimeout(tm);tm=setTimeout(()=>r.stop(),ms);};
-  r.onresult=e=>{$('#nt').value=[...e.results].map(x=>x[0].transcript.trim()).join(' ');q(2500);};
-  r.onerror=e=>{if(e.error==='not-allowed')alert('Povoľ mikrofón pre túto stránku.');};
-  r.onend=()=>{clearTimeout(tm);rec=null;$('#mic').textContent='Nadiktovať jednou vetou';if($('#nt').value.trim())parse();};
-  $('#mic').textContent='Hotovo (skončí samo po chvíli ticha)';r.start();q(7000);};
+let rec=null,stopMic=true,finTxt='';
+$('#mic').onclick=()=>{
+  if(!SR)return alert('Diktovanie funguje v Chrome na telefóne. Vyplň polia ručne.');
+  if(rec){stopMic=true;rec.stop();return;}
+  finTxt=$('#nt').value.trim();stopMic=false;
+  const run=()=>{
+    const r=rec=new SR();r.lang='sk-SK';r.continuous=true;r.interimResults=true;let sf='';
+    r.onresult=e=>{let im='';sf='';for(let i=0;i<e.results.length;i++){const p=e.results[i][0].transcript.trim();if(p){if(e.results[i].isFinal)sf+=(sf?' ':'')+p;else im+=(im?' ':'')+p;}}$('#nt').value=[finTxt,sf,im].filter(Boolean).join(' ');};
+    r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){stopMic=true;alert('Povoľ mikrofón pre túto stránku.');}};
+    r.onend=()=>{if(sf)finTxt=[finTxt,sf].filter(Boolean).join(' ');if(!stopMic){try{run();return;}catch(e){}}rec=null;$('#mic').textContent='Nadiktovať jednou vetou';if(stopMic&&$('#nt').value.trim())parse();};
+    r.start();
+  };
+  $('#mic').textContent='Hotovo — skončiť a rozdeliť';run();
+};
 async function parse(){$('#mic').disabled=true;$('#mic').textContent='Rozdeľujem…';
   try{const p=(await call({action:'pr_parse',text:$('#nt').value})).par;
     ['meno','telefon','polozky','adresa','datum','cas'].forEach(k=>{if(p[k])$('#f_'+k).value=p[k];});if(p.cena)$('#f_suma').value=p.cena;
     if(p.rozvoz){$('#f_rozvoz').checked=true;$('#rz').hidden=false;}
   }catch(e){alert(e.message);}$('#mic').disabled=false;$('#mic').textContent='Nadiktovať jednou vetou';}
-$('#nx').onclick=()=>$('#nd').close();
-$('#ns').onclick=async()=>{const r={};F.forEach(k=>r[k]=$('#f_'+k).value.trim());r.rozvoz=$('#f_rozvoz').checked;$('#ns').disabled=true;
+$('#nx').onclick=()=>{stopMic=true;if(rec)rec.stop();$('#nd').close();};
+$('#ns').onclick=async()=>{stopMic=true;if(rec)rec.stop();const r={};F.forEach(k=>r[k]=$('#f_'+k).value.trim());r.rozvoz=$('#f_rozvoz').checked;$('#ns').disabled=true;
   try{const j=await call({action:'pr_add',rec:r});rows=j.rows;TD=j.today;$('#nd').close();view=r.rozvoz?'roz':'fakt';render();alert('Uložené — manželka to už vidí na fakturáciu.');}catch(e){alert(e.message);}$('#ns').disabled=false;};
 async function load(){try{const j=await call({action:'pr_list'});rows=j.rows;TD=j.today;render();}catch(e){if(/heslo/i.test(e.message))out();else $('#list').textContent='Nepodarilo sa načítať: '+e.message;}}
 function out(){sessionStorage.removeItem('pw');pw='';start();}
